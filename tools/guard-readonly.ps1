@@ -53,6 +53,17 @@ function Get-PlainCommandWord {
     return , $words.ToArray()
 }
 
+# A path outside the working tree makes git diff compare files as --no-index does, so it would
+# print any file: a rooted path, such as /dev/null or C:/Users, a home path that the shell expands,
+# such as ~/.ssh, a parent segment, or a device name. A path inside it is written from its root.
+function Test-IsOutsidePath {
+    param([Parameter(Mandatory = $true)][AllowEmptyString()][string] $Word)
+
+    $path = $Word.Replace('\', '/')
+    return [System.IO.Path]::IsPathRooted($Word) -or $path -match '^[A-Za-z]:' -or $path.StartsWith('~') -or
+        $path -match '(^|/)\.\.(/|$)' -or $path -match '^(?i)(nul|con|aux|prn|com[0-9]|lpt[0-9])(\.[^/]*)?$'
+}
+
 function Test-IsAllowedCommand {
     param([string] $CommandText)
 
@@ -63,9 +74,17 @@ function Test-IsAllowedCommand {
 
     if ($program -eq 'git') {
         if ($words[1] -cne 'diff') { return $false }
+        # Before --, a word that starts with a dash is an option; after it, every word is a path.
+        $options = $true
         foreach ($word in $words | Select-Object -Skip 2) {
-            if ($word -eq '--') { break }
-            if (($word -split '=', 2)[0] -cin $script:ForbiddenDiffOptions) { return $false }
+            # An empty word is no path and no option this agent needs.
+            if ($word.Length -eq 0) { return $false }
+            if ($options -and $word -eq '--') { $options = $false; continue }
+            if ($options -and $word.StartsWith('-')) {
+                if (($word -split '=', 2)[0] -cin $script:ForbiddenDiffOptions) { return $false }
+                continue
+            }
+            if (Test-IsOutsidePath -Word $word) { return $false }
         }
         return $true
     }
@@ -91,7 +110,8 @@ function Get-ReadOnlyGuardReason {
     if ([string]::IsNullOrWhiteSpace($command) -or (Test-IsAllowedCommand -CommandText $command)) { return $null }
     return 'Blocked by tools/guard-readonly.ps1: this agent is read-only. Its shell runs one command at a ' +
         "time, either git diff <arguments> or pwsh -NoProfile -File .\tools\dev.ps1 find -Query '<literal>', " +
-        'without chaining, pipes, redirection or substitution. Use Read, Grep and Glob for everything else.'
+        'without chaining, pipes, redirection or substitution. git diff names each path from the repository ' +
+        'root: no drive, leading / or ~, .. segment, or device name. Use Read, Grep and Glob for everything else.'
 }
 
 # Dot-sourced, the script defines its functions and stops, so tests check the rules in one process.

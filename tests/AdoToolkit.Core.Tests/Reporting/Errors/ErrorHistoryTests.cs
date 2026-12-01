@@ -3,7 +3,7 @@ using AdoToolkit.Core.TestRuns;
 
 namespace AdoToolkit.Core.Tests.Reporting.Errors;
 
-// A test's primary error against the error of its previous failed build (D-8): the starts of the
+// A test's primary error against the error of its previous failed build: the starts of the
 // messages that build listed are read as the test's own attempts are. The comparison says nothing
 // when it cannot be sure: a key that needs the test's own frame, a message cut before its end, a
 // start that was dropped, or a previous error only seen where the test did not fail this time.

@@ -6,8 +6,7 @@ CLAUDE.local.md
 .claude/worktrees/
 
 # Never track local credentials or service configuration.
-.env
-.env.*
+.env*
 !.env.example
 secrets/
 secret/

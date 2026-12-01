@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using AdoToolkit.Core.Builds;
 using AdoToolkit.Core.Connections;
 using AdoToolkit.Core.IO;
+using AdoToolkit.Core.Reporting.Errors;
 
 namespace AdoToolkit.Core.Configuration;
 
@@ -82,7 +83,7 @@ public sealed class ConfigurationStore
             JsonObject reporting = Object(root, "reporting");
             WarnUnknown(cases, ["maximumSharedStepDepth", "maximumExpandedSteps", "maximumResolvedWorkItems"], "testCases.", culture, warnings);
             WarnUnknown(results, ["historyCount", "historyScope", "maximumReportedFailures", "maximumHistoryRequests", "maximumAttachmentBytes", "maximumTotalAttachmentBytes", "maximumInlineJsonBytes", "maximumInlineTotalBytes", "maximumConcurrentRequests"], "testResults.", culture, warnings);
-            WarnUnknown(reporting, ["culture", "errorRules"], "reporting.", culture, warnings);
+            WarnUnknown(reporting, ["culture", "errorRules", "groupLanguages", "knownIssues"], "reporting.", culture, warnings);
             return new AdoConfiguration
             {
                 SchemaVersion = Math.Max(1, schema),
@@ -111,6 +112,8 @@ public sealed class ConfigurationStore
                 {
                     Culture = reporting["culture"]?.GetValue<string>(),
                     ErrorRules = ErrorRules(reporting, culture, warnings),
+                    GroupLanguages = GroupLanguages(reporting, culture, warnings),
+                    KnownIssues = KnownIssues(reporting, culture, warnings),
                 },
                 Warnings = warnings.AsReadOnly(),
                 Preserved = root.DeepClone().AsObject(),
@@ -213,6 +216,12 @@ public sealed class ConfigurationStore
         // The key stays as it was, or out, when there is no rule to write and the file had none.
         if (configuration.Reporting.ErrorRules.Count > 0 || reporting["errorRules"] is JsonArray { Count: > 0 })
             reporting["errorRules"] = ErrorRules(reporting["errorRules"] as JsonArray, configuration.Reporting.ErrorRules);
+        // Languages no longer declared leave the file; a key written as null stays as written.
+        if (configuration.Reporting.GroupLanguages is { } languages)
+            reporting["groupLanguages"] = GroupLanguages(reporting["groupLanguages"] as JsonObject, languages);
+        else if (reporting["groupLanguages"] is JsonObject) reporting.Remove("groupLanguages");
+        if (configuration.Reporting.KnownIssues.Count > 0 || reporting["knownIssues"] is JsonArray { Count: > 0 })
+            reporting["knownIssues"] = KnownIssues(reporting["knownIssues"] as JsonArray, configuration.Reporting.KnownIssues);
         root["reporting"] = reporting.DeepClone();
         return Encoding.UTF8.GetBytes(root.ToJsonString(JsonOptions));
     }
@@ -233,6 +242,48 @@ public sealed class ConfigurationStore
             written.Add(node);
         }
         return written;
+    }
+
+    // The languages start from the object as read, so its unknown keys survive.
+    private static JsonObject GroupLanguages(JsonObject? original, GroupLanguageOptions languages)
+    {
+        JsonObject node = original?.DeepClone().AsObject() ?? [];
+        node["en"] = new JsonArray([.. languages.English.Select(static pattern => JsonValue.Create(pattern))]);
+        node["fr"] = new JsonArray([.. languages.French.Select(static pattern => JsonValue.Create(pattern))]);
+        return node;
+    }
+
+    // Each entry starts from the node of the same collection and work item as read, so its unknown
+    // keys survive. Signatures and patterns are written when there are some, or when the node had them.
+    private static JsonArray KnownIssues(JsonArray? original, IReadOnlyList<KnownIssueOptions> issues)
+    {
+        JsonArray written = [];
+        foreach (KnownIssueOptions issue in issues)
+        {
+            JsonObject node = original?.OfType<JsonObject>().FirstOrDefault(candidate => IsEntry(candidate, issue))?.DeepClone().AsObject() ?? [];
+            node["collectionUrl"] = issue.CollectionUri.AbsoluteUri;
+            node["workItem"] = issue.WorkItem;
+            if (issue.Signatures.Count > 0 || node.ContainsKey("signatures"))
+                node["signatures"] = new JsonArray([.. issue.Signatures.Select(static signature => JsonValue.Create(signature))]);
+            if (issue.Patterns.Count > 0 || node.ContainsKey("patterns"))
+                node["patterns"] = new JsonArray([.. issue.Patterns.Select(static pattern => JsonValue.Create(pattern))]);
+            written.Add(node);
+        }
+        return written;
+    }
+
+    // Whether a node as read is the entry of this collection and work item.
+    private static bool IsEntry(JsonObject node, KnownIssueOptions issue)
+    {
+        if (node["workItem"] is not JsonValue value || !value.TryGetValue(out int workItem) || workItem != issue.WorkItem) return false;
+        try
+        {
+            return Text(node["collectionUrl"]) is { } url && CollectionUrlNormalizer.Normalize(url, CultureInfo.InvariantCulture).CollectionUri.Equals(issue.CollectionUri);
+        }
+        catch (AdoConfigurationException)
+        {
+            return false;
+        }
     }
 
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
@@ -310,10 +361,89 @@ public sealed class ConfigurationStore
         return rules;
     }
 
+    // reporting.groupLanguages: en and fr, each 1 to 20 patterns of at most 200 characters.
+    private static GroupLanguageOptions? GroupLanguages(JsonObject reporting, CultureInfo culture, List<string> warnings)
+    {
+        JsonNode? node = reporting["groupLanguages"];
+        if (node is null) return null;
+        if (node is not JsonObject languages) throw Invalid("reporting.groupLanguages", culture);
+        WarnUnknown(languages, ["en", "fr"], "reporting.groupLanguages.", culture, warnings);
+        return new GroupLanguageOptions
+        {
+            English = Patterns(languages["en"], "reporting.groupLanguages.en", 1, GroupLanguageOptions.MaximumPatterns, GroupLanguageOptions.MaximumPatternLength, culture),
+            French = Patterns(languages["fr"], "reporting.groupLanguages.fr", 1, GroupLanguageOptions.MaximumPatterns, GroupLanguageOptions.MaximumPatternLength, culture),
+        };
+    }
+
+    // reporting.knownIssues, at most 200 entries. Each names its collection, normalized as a profile's,
+    // and its work item, once in that collection, with signatures, patterns or both. A signature of
+    // another scheme than this version's warns with its place: it matches no error.
+    private static List<KnownIssueOptions> KnownIssues(JsonObject reporting, CultureInfo culture, List<string> warnings)
+    {
+        List<KnownIssueOptions> issues = [];
+        JsonNode? node = reporting["knownIssues"];
+        if (node is null) return issues;
+        if (node is not JsonArray { Count: <= KnownIssueOptions.MaximumEntries } array) throw Invalid("reporting.knownIssues", culture);
+        HashSet<(Uri Collection, int WorkItem)> seen = [];
+        for (int index = 0; index < array.Count; index++)
+        {
+            string at = "reporting.knownIssues[" + index.ToString(CultureInfo.InvariantCulture) + "]";
+            if (array[index] is not JsonObject entry) throw Invalid(at, culture);
+            WarnUnknown(entry, ["collectionUrl", "workItem", "signatures", "patterns"], at + ".", culture, warnings);
+            string url = at + ".collectionUrl";
+            Uri collection;
+            try
+            {
+                collection = CollectionUrlNormalizer.Normalize(Text(entry["collectionUrl"]) ?? throw Invalid(url, culture), culture).CollectionUri;
+            }
+            catch (AdoConfigurationException error)
+            {
+                throw Invalid(url, culture, error);
+            }
+            int workItem = entry["workItem"] is JsonValue value && value.GetValueKind() == JsonValueKind.Number && value.TryGetValue(out int id) && id > 0
+                ? id : throw Invalid(at + ".workItem", culture);
+            if (!seen.Add((collection, workItem))) throw Invalid(at + ".workItem", culture);
+            List<string> signatures = [];
+            if (entry["signatures"] is { } listed)
+            {
+                if (listed is not JsonArray { Count: <= KnownIssueOptions.MaximumSignatures } items) throw Invalid(at + ".signatures", culture);
+                for (int item = 0; item < items.Count; item++)
+                {
+                    string place = at + ".signatures[" + item.ToString(CultureInfo.InvariantCulture) + "]";
+                    string? signature = Text(items[item])?.Trim().ToLowerInvariant();
+                    if (!ErrorSignatureId.TryParse(signature, out int scheme)) throw Invalid(place, culture);
+                    if (scheme != ErrorSignatureId.Scheme)
+                        warnings.Add(Messages.Get(AdoMessage.OtherSignatureScheme, culture, place, scheme, ErrorSignatureId.Scheme));
+                    signatures.Add(signature!);
+                }
+            }
+            List<string> patterns = entry["patterns"] is null ? []
+                : Patterns(entry["patterns"], at + ".patterns", 0, KnownIssueOptions.MaximumPatterns, KnownIssueOptions.MaximumPatternLength, culture);
+            if (signatures.Count == 0 && patterns.Count == 0) throw Invalid(at, culture);
+            issues.Add(new KnownIssueOptions { CollectionUri = collection, WorkItem = workItem, Signatures = signatures.AsReadOnly(), Patterns = patterns.AsReadOnly() });
+        }
+        return issues;
+    }
+
+    // A list of wildcard patterns, each not blank and at most maximumLength long. An error names the
+    // list, or the pattern, by its place.
+    private static List<string> Patterns(JsonNode? node, string at, int minimum, int maximum, int maximumLength, CultureInfo culture)
+    {
+        if (node is not JsonArray array || array.Count < minimum || array.Count > maximum) throw Invalid(at, culture);
+        List<string> patterns = [];
+        for (int item = 0; item < array.Count; item++)
+        {
+            string? pattern = Text(array[item]);
+            if (string.IsNullOrWhiteSpace(pattern) || pattern.Length > maximumLength) throw Invalid(at + "[" + item.ToString(CultureInfo.InvariantCulture) + "]", culture);
+            patterns.Add(pattern);
+        }
+        return patterns;
+    }
+
     private static string? Text(JsonNode? node) => node?.GetValueKind() == JsonValueKind.String ? node.GetValue<string>() : null;
 
-    private static AdoConfigurationException Invalid(string path, CultureInfo culture) =>
-        new(Messages.Get(AdoMessage.InvalidConfiguration, culture, path));
+    private static AdoConfigurationException Invalid(string path, CultureInfo culture, Exception? inner = null) =>
+        new(Messages.Get(AdoMessage.InvalidConfiguration, culture, path), inner);
 
     private static void SetOrRemove(JsonObject node, string name, JsonNode? value)
     {

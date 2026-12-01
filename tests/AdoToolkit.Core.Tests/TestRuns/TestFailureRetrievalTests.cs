@@ -1,4 +1,5 @@
 using System.Net.Http;
+using AdoToolkit.Core.Configuration;
 using AdoToolkit.Core.Tests.Http;
 using AdoToolkit.Core.TestRuns;
 
@@ -177,6 +178,64 @@ public sealed class TestFailureRetrievalTests
         Assert.Equal("Iterations%2CWorkItems%2CSubResults", Parameter(handler.Requests[4].Uri, "detailsToInclude"));
         Assert.Equal("/Collection/%C3%89quipe%20Web/_apis/test/Runs/201/Results/1/attachments",
             handler.Requests[7].Uri.AbsolutePath);
+    }
+
+    // reporting.knownIssues is shared by every profile, and an ID names one work item in one
+    // collection: the bug batch carries the IDs of the entries of the connection's collection only,
+    // each once, so an ID that both collections use reads this collection's work item, and an ID of
+    // the other collection alone is not read. The map costs no request of its own.
+    [Fact]
+    public async Task KnownIssuesOfAnotherCollectionAreNotRead()
+    {
+        static KnownIssueOptions Issue(Uri collection, int workItem) =>
+            new() { CollectionUri = collection, WorkItem = workItem, Patterns = ["*timed out*"] };
+        Uri other = new("https://ado.example.test/Other");
+        Uri own = TestRunFixture.Connection.CollectionUri;
+        TestFailureQuery query = new()
+        {
+            HistoryCount = 1, MaximumConcurrentRequests = 1,
+            KnownIssues = [Issue(other, 4300), Issue(own, 4600), Issue(other, 4500), Issue(own, 4300)],
+        };
+        using FakeHttpMessageHandler handler = TwoRuns().Handler();
+        using HttpClient client = new(handler);
+        AdoBuildTestFailureSet set = await TestRunFixture.Service(client).GetAsync(TestRunFixture.Build(), query,
+            CultureInfo.InvariantCulture, TestContext.Current.CancellationToken);
+        string body = Assert.Single(handler.Requests, static request => request.Body?.Contains(TestRunFixture.BugBatch, StringComparison.Ordinal) == true).Body!;
+        Assert.Contains("\"ids\":[2001,2002,4300,4600]", body, StringComparison.Ordinal);
+        Assert.Equal([4300, 4600], set.KnownIssues.Select(static issue => issue.Id));
+        Assert.Equal(11, handler.Requests.Count);
+        Assert.Equal(AdoTestFailureStatus.Complete, set.Status);
+    }
+
+    // The tests that failed with a listed message in an earlier build and do not fail in this one
+    // come with the set, with the history of their errors, so that an error that this build fixed can
+    // be told: Totals failed in build 400 and passes now. AddsItem fails now, so it is a failure and
+    // not one of them.
+    [Fact]
+    public async Task TheTestsThatFailedEarlierAndNotNowComeWithTheirErrors()
+    {
+        string passing = RunHistoryTests.CurrentResults.Replace("{\"id\":11,\"outcome\":\"Failed\"", "{\"id\":11,\"outcome\":\"Passed\"",
+            StringComparison.Ordinal);
+        Assert.NotEqual(RunHistoryTests.CurrentResults, passing);
+        using FakeHttpMessageHandler handler = RunHistoryTests.History(passing).Handler();
+        using HttpClient client = new(handler);
+        AdoBuildTestFailureSet set = await TestRunFixture.Service(client).GetAsync(TestRunFixture.Build(),
+            new TestFailureQuery { HistoryCount = 4 }, CultureInfo.InvariantCulture, TestContext.Current.CancellationToken);
+        Assert.Equal("Contoso.Web.Tests.CartTests.AddsItem", Assert.Single(set.Failures).TestName);
+        HistoryTest totals = Assert.Single(set.HistoryTests);
+        Assert.Equal(("Contoso.Orders.Tests.OrderTests.Totals", "Contoso.Orders.Tests.dll"), (totals.Name, totals.Storage));
+        Assert.Equal([AdoTestHistoryOutcome.Unavailable, AdoTestHistoryOutcome.NotRun, AdoTestHistoryOutcome.Failed, AdoTestHistoryOutcome.Passed],
+            totals.History.Select(static cell => cell.Outcome));
+        Assert.Equal([398, 399, 400, 401], totals.History.Select(static cell => cell.BuildId));
+        Assert.Equal("Expected 19,99.", Assert.Single(totals.History[2].ErrorMessages));
+        Assert.Equal(["Contoso.Orders.Tests.OrderTests.Totals"], Assert.Single(totals.History[2].ErrorMessageFrames));
+        Assert.True(totals.History[^1].IsCurrent);
+
+        // Without a window there is no earlier build, so no such test.
+        using FakeHttpMessageHandler alone = RunHistoryTests.History(passing).Handler();
+        using HttpClient aloneClient = new(alone);
+        Assert.Empty((await TestRunFixture.Service(aloneClient).GetAsync(TestRunFixture.Build(), NoHistory,
+            CultureInfo.InvariantCulture, TestContext.Current.CancellationToken)).HistoryTests);
     }
 
     // The same build without attachment lists: every attempt is there without its attachments, the

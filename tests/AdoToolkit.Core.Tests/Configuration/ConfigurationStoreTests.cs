@@ -304,6 +304,172 @@ public sealed class ConfigurationStoreTests
         Assert.Null(JsonNode.Parse(ConfigurationStore.Serialize(new AdoConfiguration()))!["reporting"]!["errorRules"]);
     }
 
+    // reporting.groupLanguages: the patterns of the English and the French groups.
+    [Fact]
+    public void GroupLanguagesAreReadAsDeclared()
+    {
+        AdoConfiguration loaded = ConfigurationStore.Parse("""{"reporting":{"groupLanguages":{"en":["Tests_EN","*English*"],"fr":["Tests_FR"]}}}""", English);
+        Assert.Empty(loaded.Warnings);
+        Assert.Equal(["Tests_EN", "*English*"], loaded.Reporting.GroupLanguages!.English);
+        Assert.Equal(["Tests_FR"], loaded.Reporting.GroupLanguages.French);
+        Assert.Null(ConfigurationStore.Parse("{}", English).Reporting.GroupLanguages);
+        Assert.Null(ConfigurationStore.Parse("""{"reporting":{"groupLanguages":null}}""", English).Reporting.GroupLanguages);
+    }
+
+    [Theory]
+    [InlineData("""{"groupLanguages":[]}""", "reporting.groupLanguages")]
+    [InlineData("""{"groupLanguages":{"fr":["Tests_FR"]}}""", "reporting.groupLanguages.en")]
+    [InlineData("""{"groupLanguages":{"en":["Tests_EN"]}}""", "reporting.groupLanguages.fr")]
+    [InlineData("""{"groupLanguages":{"en":[],"fr":["Tests_FR"]}}""", "reporting.groupLanguages.en")]
+    [InlineData("""{"groupLanguages":{"en":"Tests_EN","fr":["Tests_FR"]}}""", "reporting.groupLanguages.en")]
+    [InlineData("""{"groupLanguages":{"en":["Tests_EN"],"fr":["Tests_FR"," "]}}""", "reporting.groupLanguages.fr[1]")]
+    [InlineData("""{"groupLanguages":{"en":[5],"fr":["Tests_FR"]}}""", "reporting.groupLanguages.en[0]")]
+    public void AnInvalidGroupLanguageNamesItsPlace(string reporting, string path)
+    {
+        AdoConfigurationException error = Assert.Throws<AdoConfigurationException>(() => ConfigurationStore.Parse("{\"reporting\":" + reporting + "}", English));
+        Assert.Equal(Messages.Get(AdoMessage.InvalidConfiguration, English, path), error.Message);
+    }
+
+    // At most 20 patterns of 200 characters each per language; another language key warns.
+    [Fact]
+    public void GroupLanguagesHaveLimits()
+    {
+        static string Languages(int count, int length, string extra = "") => "{\"reporting\":{\"groupLanguages\":{\"en\":["
+            + string.Join(',', Enumerable.Repeat("\"" + new string('e', length) + "\"", count)) + "],\"fr\":[\"Tests_FR\"]" + extra + "}}}";
+        Assert.Equal(20, ConfigurationStore.Parse(Languages(20, 200), English).Reporting.GroupLanguages!.English.Count);
+        Assert.Throws<AdoConfigurationException>(() => ConfigurationStore.Parse(Languages(21, 1), English));
+        Assert.Throws<AdoConfigurationException>(() => ConfigurationStore.Parse(Languages(1, 201), English));
+        Assert.Equal(["Unknown configuration property retained: reporting.groupLanguages.de"],
+            ConfigurationStore.Parse(Languages(1, 1, ",\"de\":[\"Tests_DE\"]"), English).Warnings);
+    }
+
+    // reporting.knownIssues: each entry names its collection as a profile does, and its work item.
+    [Fact]
+    public void KnownIssuesAreReadWithTheirCollection()
+    {
+        AdoConfiguration loaded = ConfigurationStore.Parse("""
+        {"reporting":{"knownIssues":[
+          {"collectionUrl":" https://ADO.example.test/Collection/ ","workItem":4211,"signatures":["E1-0123456789ABCDEF"," e1-fedcba9876543210"]},
+          {"collectionUrl":"https://ado.example.test/Collection","workItem":4300,"patterns":["*shop.example.test*refused*"]}]}}
+        """, English);
+        Assert.Empty(loaded.Warnings);
+        KnownIssueOptions first = loaded.Reporting.KnownIssues[0];
+        Assert.Equal(new Uri("https://ado.example.test/Collection"), first.CollectionUri);
+        Assert.Equal(4211, first.WorkItem);
+        Assert.Equal(["e1-0123456789abcdef", "e1-fedcba9876543210"], first.Signatures);
+        Assert.Empty(first.Patterns);
+        Assert.Equal(["*shop.example.test*refused*"], loaded.Reporting.KnownIssues[1].Patterns);
+        Assert.Empty(loaded.Reporting.KnownIssues[1].Signatures);
+        Assert.Empty(ConfigurationStore.Parse("{}", English).Reporting.KnownIssues);
+        Assert.Empty(ConfigurationStore.Parse("""{"reporting":{"knownIssues":null}}""", English).Reporting.KnownIssues);
+    }
+
+    // One ID means one work item in one collection: twice in a collection is an error, once in each
+    // of two collections is two entries.
+    [Fact]
+    public void AWorkItemIsUniqueInItsCollectionOnly()
+    {
+        AdoConfiguration loaded = ConfigurationStore.Parse("""
+        {"reporting":{"knownIssues":[
+          {"collectionUrl":"https://ado.example.test/Collection","workItem":4211,"signatures":["e1-0123456789abcdef"]},
+          {"collectionUrl":"https://second.example.test/Other","workItem":4211,"signatures":["e1-0123456789abcdef"]}]}}
+        """, English);
+        Assert.Equal(2, loaded.Reporting.KnownIssues.Count);
+        AdoConfigurationException error = Assert.Throws<AdoConfigurationException>(() => ConfigurationStore.Parse("""
+        {"reporting":{"knownIssues":[
+          {"collectionUrl":"https://ado.example.test/Collection/","workItem":4211,"signatures":["e1-0123456789abcdef"]},
+          {"collectionUrl":"https://ADO.example.test/Collection","workItem":4211,"patterns":["*refused*"]}]}}
+        """, English));
+        Assert.Equal(Messages.Get(AdoMessage.InvalidConfiguration, English, "reporting.knownIssues[1].workItem"), error.Message);
+    }
+
+    [Theory]
+    [InlineData("""{"knownIssues":{}}""", "reporting.knownIssues")]
+    [InlineData("""{"knownIssues":[42]}""", "reporting.knownIssues[0]")]
+    [InlineData("""{"knownIssues":[{"workItem":1,"signatures":["e1-0123456789abcdef"]}]}""", "reporting.knownIssues[0].collectionUrl")]
+    [InlineData("""{"knownIssues":[{"collectionUrl":"ftp://ado.example.test/Collection","workItem":1,"signatures":["e1-0123456789abcdef"]}]}""", "reporting.knownIssues[0].collectionUrl")]
+    [InlineData("""{"knownIssues":[{"collectionUrl":"https://ado.example.test/Collection/_apis","workItem":1,"signatures":["e1-0123456789abcdef"]}]}""", "reporting.knownIssues[0].collectionUrl")]
+    [InlineData("""{"knownIssues":[{"collectionUrl":"https://ado.example.test/Collection","signatures":["e1-0123456789abcdef"]}]}""", "reporting.knownIssues[0].workItem")]
+    [InlineData("""{"knownIssues":[{"collectionUrl":"https://ado.example.test/Collection","workItem":0,"signatures":["e1-0123456789abcdef"]}]}""", "reporting.knownIssues[0].workItem")]
+    [InlineData("""{"knownIssues":[{"collectionUrl":"https://ado.example.test/Collection","workItem":"12","signatures":["e1-0123456789abcdef"]}]}""", "reporting.knownIssues[0].workItem")]
+    [InlineData("""{"knownIssues":[{"collectionUrl":"https://ado.example.test/Collection","workItem":1.5,"signatures":["e1-0123456789abcdef"]}]}""", "reporting.knownIssues[0].workItem")]
+    [InlineData("""{"knownIssues":[{"collectionUrl":"https://ado.example.test/Collection","workItem":1,"signatures":"e1-0123456789abcdef"}]}""", "reporting.knownIssues[0].signatures")]
+    [InlineData("""{"knownIssues":[{"collectionUrl":"https://ado.example.test/Collection","workItem":1,"signatures":["e1-0123456789abcdef","e1-0123"]}]}""", "reporting.knownIssues[0].signatures[1]")]
+    [InlineData("""{"knownIssues":[{"collectionUrl":"https://ado.example.test/Collection","workItem":1,"signatures":[7]}]}""", "reporting.knownIssues[0].signatures[0]")]
+    [InlineData("""{"knownIssues":[{"collectionUrl":"https://ado.example.test/Collection","workItem":1,"patterns":["*a*"," "]}]}""", "reporting.knownIssues[0].patterns[1]")]
+    [InlineData("""{"knownIssues":[{"collectionUrl":"https://ado.example.test/Collection","workItem":1,"patterns":"*a*"}]}""", "reporting.knownIssues[0].patterns")]
+    [InlineData("""{"knownIssues":[{"collectionUrl":"https://ado.example.test/Collection","workItem":1}]}""", "reporting.knownIssues[0]")]
+    [InlineData("""{"knownIssues":[{"collectionUrl":"https://ado.example.test/Collection","workItem":1,"signatures":[],"patterns":[]}]}""", "reporting.knownIssues[0]")]
+    public void AnInvalidKnownIssueNamesItsPlace(string reporting, string path)
+    {
+        AdoConfigurationException error = Assert.Throws<AdoConfigurationException>(() => ConfigurationStore.Parse("{\"reporting\":" + reporting + "}", English));
+        Assert.Equal(Messages.Get(AdoMessage.InvalidConfiguration, English, path), error.Message);
+    }
+
+    // At most 200 entries, 50 signatures and 20 patterns of 500 characters per entry.
+    [Fact]
+    public void KnownIssuesHaveLimits()
+    {
+        static string Entry(int id, int signatures, int patterns, int length) =>
+            "{\"collectionUrl\":\"https://ado.example.test/Collection\",\"workItem\":" + id.ToString(CultureInfo.InvariantCulture)
+            + ",\"signatures\":[" + string.Join(',', Enumerable.Range(0, signatures).Select(static index => "\"e1-" + index.ToString("x16", CultureInfo.InvariantCulture) + "\""))
+            + "],\"patterns\":[" + string.Join(',', Enumerable.Repeat("\"" + new string('p', length) + "\"", patterns)) + "]}";
+        static string Issues(IEnumerable<string> entries) => "{\"reporting\":{\"knownIssues\":[" + string.Join(',', entries) + "]}}";
+        Assert.Equal(200, ConfigurationStore.Parse(Issues(Enumerable.Range(1, 200).Select(static id => Entry(id, 1, 0, 1))), English).Reporting.KnownIssues.Count);
+        Assert.Throws<AdoConfigurationException>(() => ConfigurationStore.Parse(Issues(Enumerable.Range(1, 201).Select(static id => Entry(id, 1, 0, 1))), English));
+        KnownIssueOptions full = Assert.Single(ConfigurationStore.Parse(Issues([Entry(1, 50, 20, 500)]), English).Reporting.KnownIssues);
+        Assert.Equal((50, 20), (full.Signatures.Count, full.Patterns.Count));
+        Assert.Throws<AdoConfigurationException>(() => ConfigurationStore.Parse(Issues([Entry(1, 51, 0, 1)]), English));
+        Assert.Throws<AdoConfigurationException>(() => ConfigurationStore.Parse(Issues([Entry(1, 1, 21, 1)]), English));
+        Assert.Throws<AdoConfigurationException>(() => ConfigurationStore.Parse(Issues([Entry(1, 0, 1, 501)]), English));
+    }
+
+    // A signature of another scheme still loads, and warns with its place: it matches no error.
+    [Fact]
+    public void ASignatureOfAnotherSchemeWarnsWithItsPlace()
+    {
+        AdoConfiguration loaded = ConfigurationStore.Parse("""
+        {"reporting":{"knownIssues":[{"collectionUrl":"https://ado.example.test/Collection","workItem":4211,
+          "signatures":["e1-0123456789abcdef","e2-0123456789abcdef"],"color":"red"}]}}
+        """, English);
+        Assert.Equal(["Unknown configuration property retained: reporting.knownIssues[0].color",
+            Messages.Get(AdoMessage.OtherSignatureScheme, English, "reporting.knownIssues[0].signatures[1]", 2, 1)], loaded.Warnings);
+        Assert.Equal(["e1-0123456789abcdef", "e2-0123456789abcdef"], Assert.Single(loaded.Reporting.KnownIssues).Signatures);
+        Assert.Equal("reporting.knownIssues[0].signatures[1] is a signature of scheme 2, and this version writes scheme 1: it matches no error.", loaded.Warnings[1]);
+    }
+
+    // Languages and known issues set only through the typed options are written too, and read back.
+    [Fact]
+    public void TypedLanguagesAndKnownIssuesAreWrittenAndReadBack()
+    {
+        AdoConfiguration typed = new()
+        {
+            Reporting = new ReportingOptions
+            {
+                GroupLanguages = new GroupLanguageOptions { English = ["Tests_EN"], French = ["Tests_FR", "*Français*"] },
+                KnownIssues =
+                [
+                    new KnownIssueOptions { CollectionUri = new Uri("https://ado.example.test/Collection"), WorkItem = 4211, Signatures = ["e1-0123456789abcdef"] },
+                    new KnownIssueOptions { CollectionUri = new Uri("https://second.example.test/Other"), WorkItem = 4211, Patterns = ["*refused*"] },
+                ],
+            },
+        };
+        byte[] bytes = ConfigurationStore.Serialize(typed);
+        AdoConfiguration parsed = ConfigurationStore.Parse(Encoding.UTF8.GetString(bytes), English);
+        Assert.Equal(["Tests_FR", "*Français*"], parsed.Reporting.GroupLanguages!.French);
+        Assert.Equal([(new Uri("https://ado.example.test/Collection"), 4211), (new Uri("https://second.example.test/Other"), 4211)],
+            parsed.Reporting.KnownIssues.Select(static issue => (issue.CollectionUri, issue.WorkItem)));
+        Assert.Equal(["e1-0123456789abcdef"], parsed.Reporting.KnownIssues[0].Signatures);
+        Assert.Equal(["*refused*"], parsed.Reporting.KnownIssues[1].Patterns);
+        JsonNode written = JsonNode.Parse(bytes)!["reporting"]!["knownIssues"]!;
+        Assert.Null(written[0]!["patterns"]);
+        Assert.Null(written[1]!["signatures"]);
+        // Nothing to write, and nothing in the file: both keys stay out.
+        JsonNode empty = JsonNode.Parse(ConfigurationStore.Serialize(new AdoConfiguration()))!["reporting"]!;
+        Assert.Null(empty["groupLanguages"]);
+        Assert.Null(empty["knownIssues"]);
+    }
+
     // A file written before the defaults existed saves byte for byte as it was read.
     [Fact]
     public void FileWithoutProfileDefaultsSavesUnchanged()
@@ -330,6 +496,24 @@ public sealed class ConfigurationStoreTests
         File.WriteAllText(directory.ConfigPath, original);
         ConfigurationStore store = new();
         store.Save(store.Load(English), English);
+        Assert.Equal(original, File.ReadAllText(directory.ConfigPath));
+    }
+
+    // A reporting key written as null declares nothing, as an absent one does, and stays as written.
+    [Fact]
+    public void ReportingKeysWrittenAsNullSaveUnchanged()
+    {
+        using TestDirectory directory = TestDirectory.WithConfigurationPath();
+        const string Culture = "\"culture\":\"fr-CA\"";
+        int end = CompleteConfiguration.IndexOf(Culture, StringComparison.Ordinal) + Culture.Length;
+        string json = CompleteConfiguration[..end] + ",\"groupLanguages\":null,\"knownIssues\":null,\"errorRules\":null}}";
+        string original = JsonNode.Parse(json)!.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
+        File.WriteAllText(directory.ConfigPath, original);
+        ConfigurationStore store = new();
+        AdoConfiguration loaded = store.Load(English);
+        Assert.Null(loaded.Reporting.GroupLanguages);
+        Assert.Empty(loaded.Reporting.KnownIssues);
+        store.Save(loaded, English);
         Assert.Equal(original, File.ReadAllText(directory.ConfigPath));
     }
 
@@ -385,7 +569,12 @@ public sealed class ConfigurationStoreTests
      "testResults":{"historyCount":20,"historyScope":"AllBranches","maximumReportedFailures":50,"maximumHistoryRequests":60,
                     "maximumAttachmentBytes":1000,"maximumTotalAttachmentBytes":2000,"maximumInlineJsonBytes":300,"maximumInlineTotalBytes":400,
                     "maximumConcurrentRequests":3},
-     "reporting":{"culture":"fr-CA","errorRules":[
+     "reporting":{"culture":"fr-CA",
+       "groupLanguages":{"en":["Tests_EN","*English*"],"fr":["Tests_FR"],"note":"kept"},
+       "knownIssues":[
+         {"collectionUrl":"https://ado.example.test/Collection","workItem":4211,"signatures":["e1-0123456789abcdef"],"note":"kept"},
+         {"collectionUrl":"https://second.example.test/Other","workItem":4211,"patterns":["*shop.example.test*refused*"]},
+         {"collectionUrl":"https://ado.example.test/Collection","workItem":4300,"signatures":["e1-fedcba9876543210"],"patterns":["*Timeout*ms exceeded*"]}],"errorRules":[
        {"name":"Home page did not load","patterns":["Home page did not load within * seconds","La page d'accueil ne s'est pas chargée en moins de * secondes"],
         "note":"kept"},
        {"name":"Login banner text","generic":false,"patterns":["*Expected:<Welcome*"]},

@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Net.Http;
 using AdoToolkit.Core.Builds;
+using AdoToolkit.Core.Configuration;
 using AdoToolkit.Core.Connections;
 using AdoToolkit.Core.Http;
 
@@ -50,20 +51,25 @@ public sealed class TestFailureRetrievalService
 
     internal int RequestCount => counter.Count;
 
-    internal static TestResultRecord ToRecord(TestResultListingDto result, AdoTestRun run, int runOrder, PipelineGrouping grouping) => new()
+    internal static TestResultRecord ToRecord(TestResultListingDto result, AdoTestRun run, int runOrder, PipelineGrouping grouping)
     {
-        RunId = run.Id,
-        ResultId = result.Id,
-        RunOrder = runOrder,
-        PipelineKey = grouping.KeyOf(run.Id),
-        Outcome = result.Outcome,
-        AutomatedTestName = result.AutomatedTestName,
-        AutomatedTestStorage = result.AutomatedTestStorage,
-        TestCaseTitle = result.TestCaseTitle,
-        ResultGroupType = result.ResultGroupType,
-        // Only a failure's message is kept, and only its start.
-        ErrorMessage = OutcomeClassifier.Classify(result.Outcome) == AdoTestOutcomeClass.Failure ? ErrorMessageStart.Of(result.ErrorMessage) : null,
-    };
+        // Only a failure's message is kept, and only its start; of its trace, only its own frame.
+        bool failed = OutcomeClassifier.Classify(result.Outcome) == AdoTestOutcomeClass.Failure;
+        return new TestResultRecord
+        {
+            RunId = run.Id,
+            ResultId = result.Id,
+            RunOrder = runOrder,
+            PipelineKey = grouping.KeyOf(run.Id),
+            Outcome = result.Outcome,
+            AutomatedTestName = result.AutomatedTestName,
+            AutomatedTestStorage = result.AutomatedTestStorage,
+            TestCaseTitle = result.TestCaseTitle,
+            ResultGroupType = result.ResultGroupType,
+            ErrorMessage = failed ? ErrorMessageStart.Of(result.ErrorMessage) : null,
+            Frame = failed ? Reporting.Errors.ErrorText.KeyFrameOf(result.AutomatedTestName, result.StackTrace) : null,
+        };
+    }
 
     public async Task<AdoBuildTestFailureSet> GetAsync(AdoBuild build, TestFailureQuery query, CultureInfo culture,
         CancellationToken cancellationToken)
@@ -97,7 +103,7 @@ public sealed class TestFailureRetrievalService
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(query.MaximumReportedFailures);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(query.MaximumHistoryRequests);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(query.MaximumConcurrentRequests);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(query.MaximumConcurrentRequests, Configuration.TestResultOptions.MaximumConcurrentRequestsLimit);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(query.MaximumConcurrentRequests, TestResultOptions.MaximumConcurrentRequestsLimit);
     }
 
     private async Task<AdoBuildTestFailureSet> RetrieveAsync(AdoBuild build, TestFailureQuery query, CultureInfo culture,
@@ -183,6 +189,14 @@ public sealed class TestFailureRetrievalService
                 CollectionUri = connection.CollectionUri,
             });
         }
+        // The tests that failed with a listed message in an earlier build and are not reported here,
+        // in name order: an error that this build fixed has no test among the failures.
+        HashSet<TestIdentity> reported = [.. current.Reported.Select(static item => item.Group.Identity)];
+        List<HistoryTest> historyTests = [.. entries.Where(static entry => !entry.IsCurrent && entry.Data.IsAvailable)
+            .SelectMany(static entry => entry.Data.Errors.Keys).Distinct()
+            .Where(identity => identity.IsGrouped && !reported.Contains(identity))
+            .OrderBy(static identity => identity.Name, StringComparer.Ordinal).ThenBy(static identity => identity.Storage ?? "", StringComparer.OrdinalIgnoreCase)
+            .Select(identity => new HistoryTest { Name = identity.Name!, Storage = identity.Storage, History = Cells(identity, entries, project) })];
         IReadOnlyList<AdoBuildTestSummary> summaries = Summaries(entries, project);
         progress.Verbose(Messages.Get(AdoMessage.RetrievalSummary, culture, build.Id, failures.Count, counter.Count - start.Requests,
             Milliseconds(start.Timestamp, Stopwatch.GetTimestamp())));
@@ -201,6 +215,8 @@ public sealed class TestFailureRetrievalService
             RetrievedAt = clock.UtcNow,
             CollectionUri = connection.CollectionUri,
             AttachmentsListed = !query.SkipAttachments,
+            KnownIssues = current.KnownIssues,
+            HistoryTests = historyTests.AsReadOnly(),
         };
     }
 
@@ -287,13 +303,15 @@ public sealed class TestFailureRetrievalService
             .ThenBy(static item => item.Group.Name ?? "", StringComparer.Ordinal)
             .ThenBy(static item => item.Group.FirstResultId)
             .ToList();
-        // One lookup for every reported test, after the Test Case read that supplies the linked work items.
-        IReadOnlyList<IReadOnlyList<AdoTestBug>> reportedBugs = await stages.Bugs.ResolveAsync([.. reported.Select(item => new TestBugReferences(
+        // One lookup for every reported test, after the Test Case read that supplies the linked work
+        // items, with the work items of reporting.knownIssues in the same batches.
+        (IReadOnlyList<IReadOnlyList<AdoTestBug>> reportedBugs, IReadOnlyList<AdoTestBug> knownIssues) = await stages.Bugs.ResolveAsync(
+            [.. reported.Select(item => new TestBugReferences(
                 item.Attempts.SelectMany(static attempt => attempt.AssociatedBugIds).ToHashSet(),
                 (item.TestCaseId is int testCaseId ? stages.Links.LinkedWorkItems(project, testCaseId) : []).ToHashSet()))],
-            build.Id, project, culture, diagnostics, cancellationToken).ConfigureAwait(false);
+            KnownIssueIds(query.KnownIssues), build.Id, project, culture, diagnostics, cancellationToken).ConfigureAwait(false);
         stages.Clock.End(AdoMessage.RetrievalStageBugs);
-        return new CurrentBuild(reported, resolved, reportedBugs, CurrentBuildData(groups, detailed, cancellationToken));
+        return new CurrentBuild(reported, resolved, reportedBugs, knownIssues, CurrentBuildData(groups, detailed, cancellationToken));
     }
 
     // Attachment metadata for each detailed result and for its attempt and iteration sub-results
@@ -399,6 +417,11 @@ public sealed class TestFailureRetrievalService
             : await stages.Links.ResolveAsync(ids, stages.Project, stages.Culture, diagnostics, progress, cancellationToken).ConfigureAwait(false);
     }
 
+    // The work items of the reporting.knownIssues entries of this connection's collection, each once:
+    // reporting is shared by every profile, and an ID of another collection names another work item.
+    private IReadOnlyList<int> KnownIssueIds(IReadOnlyList<KnownIssueOptions> issues) =>
+        [.. issues.Where(issue => issue.CollectionUri.Equals(connection.CollectionUri)).Select(static issue => issue.WorkItem).Distinct()];
+
     // The current build's bars and cells use the final classification for detailed identities and
     // the pass-1 classification for the rest, so the two always agree.
     private static HistoryBuildData CurrentBuildData(IReadOnlyList<TestIdentityGroup> groups,
@@ -456,6 +479,9 @@ public sealed class TestFailureRetrievalService
                 ErrorMessages = errors?.Starts ?? [],
                 ErrorMessagesDropped = errors?.Dropped ?? false,
                 ErrorMessageKeys = errors?.Keys ?? [],
+                ErrorMessageFrames = errors?.Frames ?? [],
+                ErrorMessageFramesDropped = errors?.FramesDropped ?? false,
+                ErrorsIncomplete = !entry.IsCurrent && entry.Data.IsAvailable && entry.Data.Incomplete.Contains(identity),
             });
         }
         return cells.AsReadOnly();
@@ -531,10 +557,10 @@ public sealed class TestFailureRetrievalService
         }
     }
 
-    // What the main path hands back: the reported tests in report order, with their links, bugs and
-    // the current build's history data.
+    // What the main path hands back: the reported tests in report order, with their links, bugs, the
+    // known issues read with them and the current build's history data.
     private sealed record CurrentBuild(IReadOnlyList<DetailedIdentity> Reported, IReadOnlyDictionary<int, AdoTestCaseLink> Links,
-        IReadOnlyList<IReadOnlyList<AdoTestBug>> Bugs, HistoryBuildData Data);
+        IReadOnlyList<IReadOnlyList<AdoTestBug>> Bugs, IReadOnlyList<AdoTestBug> KnownIssues, HistoryBuildData Data);
 
     // One attachment list to request: for a result, or for one of its sub-results. Record numbers
     // the result records across all tests, for progress.

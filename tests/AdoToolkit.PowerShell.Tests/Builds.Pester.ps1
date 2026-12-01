@@ -37,6 +37,29 @@ Describe 'Build discovery and timeline triage' -Tag 'S4-1', 'S4-2' {
         finally { Stop-FakeAdoServer -Server $server }
     }
 
+    # A timeline record carries the project of its build, so its log is read there, not in the
+    # connection's default project.
+    It 'saves the log of a piped timeline record from the project of its build' {
+        $server = Start-FakeAdoServer -Responses @(
+            @{ Body = Get-BuildFixture 'Rest/builds-first.json' },
+            @{ Body = Get-BuildFixture 'Timelines/multi-stage.json' },
+            @{ Body = Get-BuildFixture 'Rest/build-logs.json' },
+            @{ Body = 'synthetic log' }
+        )
+        try {
+            Connect-Ado -CollectionUrl $server.Uri -Project 'Wrong' -WarningAction SilentlyContinue | Out-Null
+            $records = @(Get-AdoBuild -Project 'Équipe Web' -Definition 42 | Get-AdoBuildTimeline)
+            $prepare = $records | Where-Object Name -EQ 'Prepare'
+            $file = $prepare | Save-AdoBuildLog -Path $TestDrive
+            $file | Should -BeOfType ([IO.FileInfo])
+            $requests = $server.Requests.ToArray()
+            $requests[2].Line | Should -Be 'GET /Collection/%C3%89quipe%20Web/_apis/build/builds/401/logs?api-version=6.0 HTTP/1.1'
+            $requests[3].Line | Should -Be 'GET /Collection/%C3%89quipe%20Web/_apis/build/builds/401/logs/11?api-version=6.0 HTTP/1.1'
+            $prepare.TeamProject | Should -Be 'Équipe Web'
+        }
+        finally { Stop-FakeAdoServer -Server $server }
+    }
+
     It 'binds definitions to builds to failures by value and fetches logs once' {
         $server = Start-FakeAdoServer -Responses @(
             @{ Body = Get-BuildFixture 'Rest/build-definitions-first.json' },
@@ -115,6 +138,26 @@ Describe 'Build discovery and timeline triage' -Tag 'S4-1', 'S4-2' {
             $failure.Path | Should -Be 'Build › Compile › Analyze'
             $failure.Result | Should -Be 'succeededWithIssues'
             $failure.WarningCount | Should -Be 1
+            $server.Requests.Count | Should -Be 5
+        }
+        finally { Stop-FakeAdoServer -Server $server }
+    }
+
+    It 'keeps a failed job whose only task succeeded with issues when warnings are included' {
+        $server = Start-FakeAdoServer -Responses @(
+            @{ Body = Get-BuildFixture 'Rest/builds-first.json' },
+            @{ Body = Get-BuildFixture 'Timelines/mixed.json' },
+            @{ Body = Get-BuildFixture 'Rest/build-logs.json' },
+            @{ Body = Get-BuildFixture 'Timelines/mixed.json' },
+            @{ Body = Get-BuildFixture 'Rest/build-logs.json' }
+        )
+        try {
+            Connect-Ado -CollectionUrl $server.Uri -Project 'Équipe Web' -WarningAction SilentlyContinue | Out-Null
+            $run = Get-AdoBuild -Definition 42
+            @($run | Get-AdoBuildFailure).Path | Should -Be @('Test › UI tests', 'Test › API tests › Call API')
+            $failures = @($run | Get-AdoBuildFailure -IncludeWarnings)
+            $failures.Path | Should -Be @('Test › UI tests', 'Test › UI tests › Run tests', 'Test › API tests › Call API')
+            $failures.Result | Should -Be @('failed', 'succeededWithIssues', 'failed')
             $server.Requests.Count | Should -Be 5
         }
         finally { Stop-FakeAdoServer -Server $server }

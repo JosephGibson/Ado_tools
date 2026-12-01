@@ -10,7 +10,7 @@ internal sealed class ErrorOccurrence
     internal required int AttemptNumber { get; init; }
     // The pipeline group of the attempt's run, or null in a build without groups.
     internal int? Group { get; init; }
-    // False for the one attempt read when no failed attempt has a message (D-1).
+    // False for the one attempt read when no failed attempt has a message.
     internal required bool Failed { get; init; }
     internal required ErrorSignature Form { get; init; }
     // The language its framework text shows, which tells an English group from a French one.

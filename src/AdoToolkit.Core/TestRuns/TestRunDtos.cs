@@ -56,11 +56,11 @@ internal sealed class RunStatisticDto
 
 internal sealed class TestResultListingPageDto { public List<TestResultListingDto>? Value { get; init; } }
 
-// A result as pass 1 and history list it: the fields of §15.9 step 3, and the error message, which
-// §15.9 step 3 leaves to the detail read: history compares a test's error with that of its previous
-// failed build from it (D-8), without a request more. Every other field of a listed result is
-// skipped unread, so a large listing costs no more than these fields. Whether Server 2020 lists the
-// message is V-39.
+// A result as pass 1 and history list it: the fields of §15.9 step 3, and the error message and the
+// stack trace, which §15.9 step 3 leaves to the detail read: history compares a test's errors with
+// those of earlier builds from them, without a request more, and keeps of the trace only the frame
+// of the test's own code. Every other field of a listed result is skipped unread, so a large listing
+// costs no more than these fields. Whether Server 2020 lists the message is V-39, the trace V-44.
 internal sealed class TestResultListingDto
 {
     public int Id { get; init; }
@@ -75,6 +75,9 @@ internal sealed class TestResultListingDto
     // history build.
     [JsonConverter(typeof(LenientStringConverter))]
     public string? ErrorMessage { get; init; }
+    // Only the lines that the record's frame is read from.
+    [JsonConverter(typeof(TraceHeadConverter))]
+    public string? StackTrace { get; init; }
 }
 
 internal sealed class TestResultDto

@@ -16,7 +16,10 @@ public sealed class BuildFailureDeriverTests
     [InlineData("warnings.json", "partiallySucceeded", false, "", "", "")]
     [InlineData("warnings.json", "partiallySucceeded", true, "Build › Compile › Analyze", "1", "11")]
     [InlineData("no-log.json", "failed", false, "Build › Agent allocation", "1", "")]
-    public async Task FiveDocumentedTimelinesHaveExpectedDeepestFailures(string fixture, string buildResult, bool warnings,
+    // A failed job whose only task succeeded with issues stays a failure when warnings are included.
+    [InlineData("mixed.json", "failed", false, "Test › UI tests|Test › API tests › Call API", "1,1", ",12")]
+    [InlineData("mixed.json", "failed", true, "Test › UI tests|Test › UI tests › Run tests|Test › API tests › Call API", "1,1,1", ",11,12")]
+    public async Task DocumentedTimelinesHaveExpectedDeepestFailures(string fixture, string buildResult, bool warnings,
         string paths, string attempts, string logs)
     {
         using FakeHttpMessageHandler handler = new();
@@ -64,6 +67,8 @@ public sealed class BuildFailureDeriverTests
         IReadOnlyList<AdoTimelineRecord> records = await service.GetTimelineAsync(BuildQueryTests.Project, 401, CultureInfo.InvariantCulture, TestContext.Current.CancellationToken);
         string[] expected = ["Build", "Compile phase", "Compile job", "Compile", "Deploy", "Release", "Prepare", "Publish"];
         Assert.Equal(expected, records.Select(item => item.Name));
+        // Each record names the project of its build, where Save-AdoBuildLog reads its log.
+        Assert.All(records, static record => Assert.Equal(BuildQueryTests.Project, record.TeamProject));
         records = await service.GetTimelineAsync(BuildQueryTests.Project, 401, CultureInfo.InvariantCulture, TestContext.Current.CancellationToken);
         Assert.Equal(5, records.Count);
         AdoTimelineRecord retry = Assert.Single(records, item => item.Name == "Retry job");

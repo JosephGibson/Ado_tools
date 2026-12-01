@@ -12,6 +12,7 @@
   <data name="PlainHttp" xml:space="preserve"><value>This collection uses HTTP. Windows authentication exchanges are not protected by TLS.</value></data>
   <data name="InvalidConfiguration" xml:space="preserve"><value>The configuration is invalid: {0}</value></data>
   <data name="UnknownConfiguration" xml:space="preserve"><value>Unknown configuration property retained: {0}</value></data>
+  <data name="OtherSignatureScheme" xml:space="preserve"><value>{0} is a signature of scheme {1}, and this version writes scheme {2}: it matches no error.</value></data>
   <data name="NewerConfiguration" xml:space="preserve"><value>Configuration schema {0} is newer than supported schema 1. Changes are refused.</value></data>
   <data name="FileOutput" xml:space="preserve"><value>Cannot write the file: {0}</value></data>
   <data name="UnsupportedCulture" xml:space="preserve"><value>Culture {0} is not supported; English will be used.</value></data>
@@ -134,7 +135,7 @@
   <data name="UngroupedTestResult" xml:space="preserve"><value>Result {0} in run {1} has no automated test name, so its attempts cannot be grouped.</value></data>
   <data name="InvalidTestCaseReference" xml:space="preserve"><value>Result {0} in run {1} has a Test Case reference that is not a positive integer.</value></data>
   <data name="UnresolvedTestCase" xml:space="preserve"><value>Test Case {0} is missing or inaccessible; its ID link is kept.</value></data>
-  <data name="BugLookupFailed" xml:space="preserve"><value>The bugs of the tests of build {0} could not be read; bug IDs from test results are kept as links, without title, state or open marking.</value></data>
+  <data name="BugLookupFailed" xml:space="preserve"><value>The bugs and known issues of build {0} could not be read; bug IDs from test results and the known issues are kept as links, without title, state or open marking.</value></data>
   <data name="UnresolvedBug" xml:space="preserve"><value>Bug {0} is missing or inaccessible; its ID link is kept.</value></data>
   <data name="BugMetadataUnavailable" xml:space="preserve"><value>The bug types or state categories of project {0} could not be read: a linked work item counts as a bug only when its type is Bug, and a bug counts as open unless its state is Closed, Done or Removed.</value></data>
   <data name="HistoryUnavailable" xml:space="preserve"><value>Build {0} could not be read; its history bar and cells show as unavailable.</value></data>
@@ -343,6 +344,33 @@
   <data name="TestReportRuleWebDriverSession" xml:space="preserve"><value>WebDriver session failed</value></data>
   <data name="TestReportRulePageLoadTimeout" xml:space="preserve"><value>Page load timed out</value></data>
   <data name="TestReportRulePlaywrightTimeout" xml:space="preserve"><value>Playwright timeout</value></data>
+  <data name="TestReportRuleNetworkTimeout" xml:space="preserve"><value>Network timeout</value></data>
+  <data name="TestReportRuleConnectionReset" xml:space="preserve"><value>Connection reset</value></data>
+  <data name="TestReportRuleTlsFailure" xml:space="preserve"><value>Secure connection failed</value></data>
+  <data name="TestReportRuleDatabaseUnavailable" xml:space="preserve"><value>Database unavailable</value></data>
+  <data name="TestReportKnownIssue" xml:space="preserve"><value>Known issue {0}</value></data>
+  <data name="TestReportKnownIssues" xml:space="preserve"><value>Known issues</value></data>
+  <data name="TestReportTrackedBy" xml:space="preserve"><value>Tracked by {0} ({1} of {2} tests)</value></data>
+  <data name="TestReportNoKnownIssue" xml:space="preserve"><value>No known issue</value></data>
+  <data name="TestReportWithoutKnownIssue" xml:space="preserve"><value>Without a known issue</value></data>
+  <data name="TestReportClosedOn" xml:space="preserve"><value>Closed {0}</value></data>
+  <data name="TestReportClosedBeforeBuild" xml:space="preserve"><value>Closed before this build</value></data>
+  <data name="TestReportErrorTrend" xml:space="preserve"><value>Error trend</value></data>
+  <data name="TestReportTrendNewError" xml:space="preserve"><value>New</value></data>
+  <data name="TestReportTrendStillFailing" xml:space="preserve"><value>Still failing</value></data>
+  <data name="TestReportTrendFlaky" xml:space="preserve"><value>Flaky across builds</value></data>
+  <data name="TestReportTrendFixed" xml:space="preserve"><value>Fixed</value></data>
+  <data name="TestReportTrendUnknown" xml:space="preserve"><value>Trend unknown</value></data>
+  <data name="TestReportFirstSeen" xml:space="preserve"><value>First seen in {0}</value></data>
+  <data name="TestReportLastSeen" xml:space="preserve"><value>Last seen in {0}</value></data>
+  <data name="TestReportTestsPerBuild" xml:space="preserve"><value>Tests per build</value></data>
+  <data name="TestReportFixedErrors" xml:space="preserve"><value>Fixed errors</value></data>
+  <data name="TestReportFixedNote" xml:space="preserve"><value>These errors failed in an earlier build of the history and are absent from this one: each of their tests that ran in it passed, or failed with other errors.</value></data>
+  <data name="TestReportListedByText" xml:space="preserve"><value>Listed by its text: the earlier builds did not list the frame that tells it apart</value></data>
+  <data name="TestReportSignature" xml:space="preserve"><value>Signature</value></data>
+  <data name="TestReportSignatures" xml:space="preserve"><value>Signatures</value></data>
+  <data name="TestReportSignatureHint" xml:space="preserve"><value>The same in every build: put it in a bug's title or tags, or in reporting.knownIssues, to name this error's known issue</value></data>
+  <data name="TestReportCommonValues" xml:space="preserve"><value>Most common values</value></data>
   <data name="ExportTestFailureReport" xml:space="preserve"><value>Export failed-test report</value></data>
   <data name="ExportTestFailureReportWithAttachments" xml:space="preserve"><value>Export failed-test report and download attachments to {0}</value></data>
   <data name="ProgressAttachmentDownload" xml:space="preserve"><value>Downloading attachments: {0} of {1}</value></data>

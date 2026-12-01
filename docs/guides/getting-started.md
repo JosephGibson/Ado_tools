@@ -46,7 +46,7 @@ it before extraction, run this in Windows PowerShell or PowerShell 7 and compare
 the result with the published checksum:
 
 ```powershell
-(Get-FileHash .\AdoToolkit-0.12.5-win-x64.zip -Algorithm SHA256).Hash
+(Get-FileHash .\AdoToolkit-0.13.0-win-x64.zip -Algorithm SHA256).Hash
 ```
 
 The launcher uses `RemoteSigned` for its process only. It does not change your
@@ -65,7 +65,7 @@ script is blocked, unblock the original ZIP in Properties and extract it again.
 
    ```powershell
    Unblock-File .\Install-AdoToolkit.ps1
-   .\Install-AdoToolkit.ps1 -Path .\AdoToolkit-0.12.5.zip
+   .\Install-AdoToolkit.ps1 -Path .\AdoToolkit-0.13.0.zip
    ```
 
    The script checks the ZIP against the `.sha256` file and checks that it contains
@@ -104,9 +104,9 @@ To install without the script, check the hash yourself, then unblock the ZIP bef
 extracting it so that no extracted file carries the download mark:
 
 ```powershell
-(Get-FileHash .\AdoToolkit-0.12.5.zip -Algorithm SHA256).Hash   # compare with the .sha256 file
-Unblock-File .\AdoToolkit-0.12.5.zip
-Expand-Archive .\AdoToolkit-0.12.5.zip `
+(Get-FileHash .\AdoToolkit-0.13.0.zip -Algorithm SHA256).Hash   # compare with the .sha256 file
+Unblock-File .\AdoToolkit-0.13.0.zip
+Expand-Archive .\AdoToolkit-0.13.0.zip `
     -DestinationPath (Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'PowerShell\Modules')
 ```
 
@@ -120,7 +120,7 @@ PowerShell 7:
 ```powershell
 & .\tools\package\Publish-AdoToolkitPackage.ps1    # restores, builds and stages the package
 & .\tools\package\New-AdoToolkitRelease.ps1        # writes artifacts\release
-& .\artifacts\release\Install-AdoToolkit.ps1 -Path .\artifacts\release\AdoToolkit-0.12.5.zip
+& .\artifacts\release\Install-AdoToolkit.ps1 -Path .\artifacts\release\AdoToolkit-0.13.0.zip
 ```
 
 The package script lists every missing prerequisite before it starts. Restore uses
@@ -129,8 +129,21 @@ and their credentials are not involved.
 
 A signed installation is still available when you have a code-signing certificate:
 sign the staged package with `tools/package/Set-AdoToolkitPackageSignature.ps1`, then
-install it with `tools/package/Install-AdoToolkitPackage.ps1`. Both scripts take
-`-PackagePath` and the certificate thumbprint, and support `-WhatIf`.
+install it with `tools/package/Install-AdoToolkitPackage.ps1`. Both take `-PackagePath`,
+the folder of the version that the package script staged, `artifacts\AdoToolkit\<version>`.
+The signing script takes the thumbprint of your certificate as `-CertificateThumbprint`;
+the certificate must be in your personal store, `Cert:\CurrentUser\My`, with its private
+key. It also requires either `-TimestampServer` with the address of your time-stamping
+service or `-NoTimestamp`, whose signatures may expire with the certificate. The
+installation script takes the same thumbprint as `-ExpectedThumbprint`. Both support
+`-WhatIf`.
+
+```powershell
+& .\tools\package\Set-AdoToolkitPackageSignature.ps1 -PackagePath .\artifacts\AdoToolkit\0.13.0 `
+    -CertificateThumbprint 0123456789ABCDEF0123456789ABCDEF01234567 -TimestampServer https://timestamp.example.test
+& .\tools\package\Install-AdoToolkitPackage.ps1 -PackagePath .\artifacts\AdoToolkit\0.13.0 `
+    -ExpectedThumbprint 0123456789ABCDEF0123456789ABCDEF01234567
+```
 
 Messages and help follow `$PSUICulture`: French cultures get French text, and all
 other cultures get English.

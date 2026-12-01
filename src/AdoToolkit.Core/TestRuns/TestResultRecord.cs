@@ -15,6 +15,9 @@ internal sealed class TestResultRecord
     internal string? ResultGroupType { get; init; }
     // The start of a failed result's listed message (ErrorMessageStart); null otherwise.
     internal string? ErrorMessage { get; init; }
+    // The first frame of the test's own code in a failed result's listed trace, as an error's key
+    // holds it (ErrorText.KeyFrameOf); null without such a frame (V-44).
+    internal string? Frame { get; init; }
     internal AdoTestOutcomeClass OutcomeClass => OutcomeClassifier.Classify(Outcome);
     internal bool IsRerunGroup => OutcomeClassifier.IsRerunGroup(ResultGroupType);
 }

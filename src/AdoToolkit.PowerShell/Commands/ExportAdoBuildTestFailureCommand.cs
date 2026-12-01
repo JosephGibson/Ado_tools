@@ -73,6 +73,7 @@ public sealed class ExportAdoBuildTestFailureCommand : AdoCmdletBase, IDisposabl
         AdoBuildTestFailureSet set = InputObject!;
         EnsureComplete(set);
         EnsureIdentifier(set, nameof(set.Build) + "." + nameof(set.Build.Id), set.Build.Id);
+        EnsureIdentifier(set, nameof(set.Build) + "." + nameof(set.Build.Definition) + "." + nameof(set.Build.Definition.Id), set.Build.Definition.Id);
         // A file path names exactly one report; each later set gets a per-input error.
         if (pathIsFile && received++ > 0)
         {
@@ -92,6 +93,7 @@ public sealed class ExportAdoBuildTestFailureCommand : AdoCmdletBase, IDisposabl
             Format = Format, Path = resolvedPath, CreateDirectory = createDirectory, NoClobber = NoClobber, SkipAttachments = SkipAttachments, Open = Open,
             AllRunAttachments = AllRunAttachments, AttachmentWindowDays = AttachmentWindowDays, IncludeFlaky = IncludeFlaky,
             MaximumInlineJsonBytes = configuration.TestResults.MaximumInlineJsonBytes, ErrorRules = configuration.Reporting.ErrorRules,
+            GroupLanguages = configuration.Reporting.GroupLanguages, KnownIssues = configuration.Reporting.KnownIssues,
             GeneratedAt = DateTimeOffset.Now,
             ToolkitVersion = typeof(ExportAdoBuildTestFailureCommand).Assembly.GetName().Version!.ToString(),
         });

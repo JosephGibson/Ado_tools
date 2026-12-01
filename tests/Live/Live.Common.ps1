@@ -344,6 +344,74 @@ function Get-AdoLiveListedMessageAgreement {
     }
 }
 
+# V-44: whether a result listed without details carries the trace of the result read alone, as far
+# as the report keeps it: the first frame of the test's own code, the first frame whose method starts
+# with the first segment of the read's automated test name and a dot, in an English or a French
+# trace. HasTrace when the read has a trace; HasOwnFrame when that trace has such a frame; Agree when
+# the listed trace has the same first own frame. Booleans only: no text is returned.
+function Get-AdoLiveListedTraceAgreement {
+    param([Parameter(Mandatory = $true)][object] $Listed, [Parameter(Mandatory = $true)][object] $Detail)
+    $name = [string] (Get-AdoLivePropertyValue $Detail 'automatedTestName')
+    $dot = $name.IndexOf('.')
+    $prefix = if ($dot -gt 0) { $name.Substring(0, $dot + 1) } else { $null }
+    $first = {
+        param([string] $Trace)
+        if ($null -eq $prefix) { return $null }
+        foreach ($line in $Trace.Split([char[]] @("`r", "`n"), [StringSplitOptions]::RemoveEmptyEntries)) {
+            $frame = [regex]::Match($line, '^\s*(?:at|à) +(?<method>[^\r\n(]+)\(')
+            if ($frame.Success -and $frame.Groups['method'].Value.StartsWith($prefix, [StringComparison]::Ordinal)) { return $frame.Groups['method'].Value.TrimEnd() }
+        }
+        return $null
+    }
+    $read = [string] (Get-AdoLivePropertyValue $Detail 'stackTrace')
+    $listedTrace = [string] (Get-AdoLivePropertyValue $Listed 'stackTrace')
+    $own = & $first $read
+    $listedOwn = & $first $listedTrace
+    return [pscustomobject]@{
+        HasTrace = $read.Length -gt 0
+        ListedHasTrace = $listedTrace.Length -gt 0
+        HasOwnFrame = $null -ne $own
+        Agree = $null -ne $own -and [string]::Equals($own, $listedOwn, [StringComparison]::Ordinal)
+    }
+}
+
+# V-45: what one work item batch carried for an open work item and a closed one: whether each came
+# back, System.Tags not blank on the open one, Microsoft.VSTS.Common.ClosedDate a date on the closed
+# one, and how many came back of another type than Bug or of another project than the profile's.
+# Booleans and counts only: no value is returned.
+function Get-AdoLiveWorkItemFieldEvidence {
+    param([AllowEmptyCollection()][object[]] $Item = @(), [int] $OpenId, [int] $ClosedId, [AllowNull()][string] $Project)
+    $counts = [ordered]@{ RETURNED = 0; TAGS = 0; CLOSED_DATE = 0; OTHER_TYPE = 0; OTHER_PROJECT = 0 }
+    $found = @{}
+    foreach ($entry in $Item) {
+        $id = Get-AdoLiveIdValue (Get-AdoLivePropertyValue $entry 'id')
+        if (($id -ne $OpenId -and $id -ne $ClosedId) -or $found.ContainsKey($id)) { continue }
+        $fields = Get-AdoLivePropertyValue $entry 'fields'
+        $tags = Get-AdoLivePropertyValue $fields 'System.Tags'
+        $date = Get-AdoLivePropertyValue $fields 'Microsoft.VSTS.Common.ClosedDate'
+        $parsed = [datetimeoffset]::MinValue
+        $type = Get-AdoLivePropertyValue $fields 'System.WorkItemType'
+        $owner = Get-AdoLivePropertyValue $fields 'System.TeamProject'
+        $observed = [pscustomobject]@{
+            Tags = $tags -is [string] -and -not [string]::IsNullOrWhiteSpace($tags)
+            ClosedDate = $date -is [datetime] -or $date -is [datetimeoffset] -or ($date -is [string] -and
+                [datetimeoffset]::TryParse($date, [cultureinfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::RoundtripKind, [ref] $parsed))
+        }
+        $found[$id] = $observed
+        $counts.RETURNED++
+        if ($observed.Tags) { $counts.TAGS++ }
+        if ($observed.ClosedDate) { $counts.CLOSED_DATE++ }
+        if ($type -is [string] -and -not [string]::Equals($type, 'Bug', [StringComparison]::OrdinalIgnoreCase)) { $counts.OTHER_TYPE++ }
+        if ($owner -is [string] -and -not [string]::Equals($owner, $Project, [StringComparison]::OrdinalIgnoreCase)) { $counts.OTHER_PROJECT++ }
+    }
+    return [pscustomobject]@{
+        OpenReturned = $found.ContainsKey($OpenId); ClosedReturned = $found.ContainsKey($ClosedId)
+        Tags = $found.ContainsKey($OpenId) -and $found[$OpenId].Tags
+        ClosedDate = $found.ContainsKey($ClosedId) -and $found[$ClosedId].ClosedDate
+        Counts = $counts
+    }
+}
+
 # The run that a probe reads: one with a failed result by its statistics, else by its unanalyzed
 # tests, which Server 2020 sends in place of statistics (V-19), else the first run.
 function Select-AdoLiveFailingRun {

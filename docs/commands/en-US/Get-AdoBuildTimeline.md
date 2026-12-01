@@ -4,7 +4,7 @@ external help file: AdoToolkit.PowerShell.dll-Help.xml
 HelpUri: ''
 Locale: en-US
 Module Name: AdoToolkit
-ms.date: 10-02-2026
+ms.date: 11-30-2026
 PlatyPS schema version: 2024-05-01
 title: Get-AdoBuildTimeline
 ---
@@ -144,6 +144,8 @@ Supports common parameters including ErrorAction, ErrorVariable, Verbose, and De
 ## OUTPUTS
 
 ### AdoToolkit.Core.Builds.AdoTimelineRecord
+
+Id, ParentId, Type, Name, Order, State, Result, StartTime, FinishTime, Attempt, Identifier, PreviousAttempts, ErrorCount, WarningCount, Issues, LogId, BuildId, TeamProject and CollectionUri. TeamProject is the project of the build whose timeline holds the record, so a record piped to Save-AdoBuildLog saves its log from that project.
 
 ## NOTES
 

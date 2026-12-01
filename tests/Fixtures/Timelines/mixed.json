@@ -1,0 +1,106 @@
+{
+  "records": [
+    {
+      "id": "00000000-0000-0000-0000-000000000001",
+      "parentId": null,
+      "type": "Stage",
+      "name": "Test",
+      "order": 1,
+      "state": "completed",
+      "result": "failed",
+      "attempt": 1,
+      "identifier": "record-1",
+      "startTime": "2026-09-15T10:00:00+02:00",
+      "finishTime": "2026-09-15T10:31:00+02:00",
+      "errorCount": 0,
+      "warningCount": 0
+    },
+    {
+      "id": "00000000-0000-0000-0000-000000000002",
+      "parentId": "00000000-0000-0000-0000-000000000001",
+      "type": "Job",
+      "name": "UI tests",
+      "order": 1,
+      "state": "completed",
+      "result": "failed",
+      "attempt": 1,
+      "identifier": "record-2",
+      "startTime": "2026-09-15T10:00:00+02:00",
+      "finishTime": "2026-09-15T10:30:00+02:00",
+      "errorCount": 1,
+      "warningCount": 0,
+      "issues": [
+        {
+          "type": "error",
+          "category": "General",
+          "message": "Synthetic job error: the job ran longer than its time limit."
+        }
+      ]
+    },
+    {
+      "id": "00000000-0000-0000-0000-000000000003",
+      "parentId": "00000000-0000-0000-0000-000000000002",
+      "type": "Task",
+      "name": "Run tests",
+      "order": 1,
+      "state": "completed",
+      "result": "succeededWithIssues",
+      "attempt": 1,
+      "identifier": "record-3",
+      "startTime": "2026-09-15T10:00:00+02:00",
+      "finishTime": "2026-09-15T10:29:00+02:00",
+      "errorCount": 0,
+      "warningCount": 1,
+      "log": {
+        "id": 11
+      },
+      "issues": [
+        {
+          "type": "warning",
+          "category": "General",
+          "message": "Synthetic test warning."
+        }
+      ]
+    },
+    {
+      "id": "00000000-0000-0000-0000-000000000004",
+      "parentId": "00000000-0000-0000-0000-000000000001",
+      "type": "Job",
+      "name": "API tests",
+      "order": 2,
+      "state": "completed",
+      "result": "failed",
+      "attempt": 1,
+      "identifier": "record-4",
+      "startTime": "2026-09-15T10:00:00+02:00",
+      "finishTime": "2026-09-15T10:05:00+02:00",
+      "errorCount": 0,
+      "warningCount": 0
+    },
+    {
+      "id": "00000000-0000-0000-0000-000000000005",
+      "parentId": "00000000-0000-0000-0000-000000000004",
+      "type": "Task",
+      "name": "Call API",
+      "order": 1,
+      "state": "completed",
+      "result": "failed",
+      "attempt": 1,
+      "identifier": "record-5",
+      "startTime": "2026-09-15T10:00:00+02:00",
+      "finishTime": "2026-09-15T10:05:00+02:00",
+      "errorCount": 1,
+      "warningCount": 0,
+      "log": {
+        "id": 12
+      },
+      "issues": [
+        {
+          "type": "error",
+          "category": "General",
+          "message": "Synthetic API error."
+        }
+      ]
+    }
+  ]
+}

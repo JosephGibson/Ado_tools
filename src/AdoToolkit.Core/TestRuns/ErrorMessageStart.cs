@@ -1,6 +1,6 @@
 namespace AdoToolkit.Core.TestRuns;
 
-// The start of a listed result's error message that history keeps (D-8): its first lines, as many
+// The start of a listed result's error message that history keeps: its first lines, as many
 // as the classifier of the report reads, as the listing sent them, never the rest. A line too long
 // for the memory of a large history is cut too, never inside a surrogate pair.
 internal static class ErrorMessageStart

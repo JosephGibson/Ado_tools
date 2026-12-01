@@ -4,7 +4,7 @@ external help file: AdoToolkit.PowerShell.dll-Help.xml
 HelpUri: ''
 Locale: fr-CA
 Module Name: AdoToolkit
-ms.date: 10-02-2026
+ms.date: 11-30-2026
 PlatyPS schema version: 2024-05-01
 title: Get-AdoBuildTimeline
 ---
@@ -144,6 +144,8 @@ Prend en charge les paramètres communs, dont ErrorAction, ErrorVariable, Verbos
 ## OUTPUTS
 
 ### AdoToolkit.Core.Builds.AdoTimelineRecord
+
+Id, ParentId, Type, Name, Order, State, Result, StartTime, FinishTime, Attempt, Identifier, PreviousAttempts, ErrorCount, WarningCount, Issues, LogId, BuildId, TeamProject et CollectionUri. TeamProject est le projet du build dont la chronologie contient l’enregistrement, de sorte que Save-AdoBuildLog enregistre depuis ce projet le journal d’un enregistrement qui lui est transmis dans le pipeline.
 
 ## NOTES
 

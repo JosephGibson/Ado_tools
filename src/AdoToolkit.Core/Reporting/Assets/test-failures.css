@@ -142,7 +142,26 @@ a.bug-new:hover, a.bug-new:focus-visible { background: color-mix(in srgb, var(--
 .cluster-line.no-message { color: var(--text-muted); font-style: italic; }
 /* A rule names its error in place of the exception type; the generic errors open with a row of their own. */
 .cluster-rule { padding: 0 var(--space-2); border: 1px solid var(--separator); border-radius: 4px; background: var(--surface-2); color: var(--text); font-size: var(--text-12); font-weight: 600; }
-.cluster-section .section-note { display: block; margin-top: 2px; color: var(--text-muted); font-size: var(--text-12); font-weight: 400; white-space: normal; }
+:is(.cluster-section, .fixed-section) .section-note { display: block; margin-top: 2px; color: var(--text-muted); font-size: var(--text-12); font-weight: 400; white-space: normal; }
+.error-trend { font-weight: 600; }
+.trend-error-new { border-color: var(--new); color: var(--new); }
+.trend-still { background: color-mix(in srgb, var(--recurring) 18%, transparent); border-color: color-mix(in srgb, var(--recurring) 70%, transparent); color: var(--recurring); }
+.trend-flaky { background: color-mix(in srgb, var(--flaky) 18%, transparent); border-color: color-mix(in srgb, var(--flaky) 70%, transparent); color: var(--flaky); }
+.trend-fixed { background: color-mix(in srgb, var(--pass) 14%, transparent); border-color: color-mix(in srgb, var(--pass) 60%, transparent); color: var(--pass); }
+.known-issue, .known-tracked, .known-none { font-size: var(--text-12); white-space: nowrap; }
+.known-none { color: var(--text-muted); }
+.known-marker { display: inline-block; padding: 0 var(--space-2); border: 1px solid var(--link); border-radius: 4px; }
+.known-marker, .known-marker:visited { color: var(--link); }
+.known-marker.known-closed { border-style: dashed; }
+.known-marker:hover, .known-marker:focus-visible { background: color-mix(in srgb, var(--link) 14%, transparent); text-decoration: none; }
+.closed-before { color: var(--text); }
+.signature { font-family: var(--font-mono); color: var(--text); user-select: all; }
+.trend-builds { display: inline-flex; gap: 2px; font-family: var(--font-mono); }
+.trend-build { min-width: 1.4em; padding: 0 2px; border-radius: 2px; text-align: center; }
+.trend-build.presence-present { background: color-mix(in srgb, var(--fail) 16%, transparent); color: var(--text); }
+.trend-build.presence-unknown { font-style: italic; }
+.trend-build.this-build { outline: 1px solid var(--separator); }
+.fixed-error .cluster-line { color: var(--text-soft); }
 /* Errors: where a test's error came from, its other errors, each linked to its group, and the previous build, on
    one line that takes the rest of the table and is cut there; a link that has the focus shows the whole cell. */
 .col-errors { width: 100%; min-width: 12rem; max-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-soft); font-size: var(--text-12); }

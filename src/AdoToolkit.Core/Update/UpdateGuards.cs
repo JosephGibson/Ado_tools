@@ -87,6 +87,10 @@ internal static class UpdateGuards
     // ERROR_SHARING_VIOLATION and ERROR_LOCK_VIOLATION.
     internal static bool IsSharingViolation(Exception error) => error.HResult is unchecked((int)0x80070020) or unchecked((int)0x80070021);
 
+    // Access denied: Directory.Move reports a folder that holds a file open without sharing as an
+    // IOException with E_ACCESSDENIED, not as an UnauthorizedAccessException.
+    internal static bool IsAccessDenied(Exception error) => error is UnauthorizedAccessException || error.HResult == unchecked((int)0x80070005);
+
     // A cheap refusal before extraction. A share or an unreadable drive is not checked; writing then
     // fails as ERROR_DISK_FULL if the space runs out.
     internal static void EnsureFreeSpace(string folder, long bytes, long margin, Version version, CultureInfo culture)

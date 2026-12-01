@@ -116,7 +116,10 @@ function Invoke-ScriptAnalyzerProcess {
 Set-StrictMode -Version 2.0
 `$ErrorActionPreference = 'Stop'
 `$ProgressPreference = 'SilentlyContinue'
-`$env:PSModulePath = Join-Path `$PSHOME 'Modules'
+# The user's and the shared PowerShell 7 module folders, then PowerShell's own: PowerShell 7.7 no
+# longer adds the first two back to a narrowed module path, so they are named.
+`$env:PSModulePath = @((Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'PowerShell\Modules'),
+    (Join-Path ([Environment]::GetFolderPath('ProgramFiles')) 'PowerShell\Modules'), (Join-Path `$PSHOME 'Modules')) -join [IO.Path]::PathSeparator
 Import-Module -Name $(ConvertTo-PowerShellLiteral $Analyzer)
 `$arguments = $analyzerArguments
 `$findings = foreach (`$file in @([System.IO.File]::ReadAllText($(ConvertTo-PowerShellLiteral $files)) | ConvertFrom-Json)) {

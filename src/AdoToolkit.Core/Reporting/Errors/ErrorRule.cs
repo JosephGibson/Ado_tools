@@ -17,12 +17,17 @@ internal sealed class ErrorRule
         IsGeneric = isGeneric;
         Patterns = [.. patterns.Select(static pattern => new ErrorPattern(pattern))];
         this.context = [.. (context ?? []).Select(static text => FoldedText.Of(text).Text)];
+        Key = builtInId is not null ? "b:" + builtInId : "c:" + name.Trim().ToUpperInvariant();
     }
 
     // The name as configured, or the built-in ID.
     internal string Name { get; }
     // A built-in rule's invariant ID, such as ConnectionRefused; null for a configured rule.
     internal string? BuiltInId { get; }
+    // What names the rule in the key of its error: a built-in rule's ID, or a configured rule's name
+    // ignoring case, as the configuration tells two rules apart. Not its place in the list, so a rule
+    // moved in the file keeps its signature.
+    internal string Key { get; }
     internal bool IsGeneric { get; }
     internal IReadOnlyList<ErrorPattern> Patterns { get; }
 

@@ -17,7 +17,7 @@
 $script:AdoReleaseVersionFields = @(
     @{ Path = 'Directory.Build.props'; Patterns = @('<VersionPrefix>{0}</VersionPrefix>') }
     @{ Path = 'README.md'; Patterns = @('**Version {0}**') }
-    @{ Path = 'docs/guides/getting-started.md'; Patterns = @('AdoToolkit-{0}.zip', 'AdoToolkit-{0}-win-x64.zip') }
+    @{ Path = 'docs/guides/getting-started.md'; Patterns = @('AdoToolkit-{0}.zip', 'AdoToolkit-{0}-win-x64.zip', 'artifacts\AdoToolkit\{0}') }
     @{ Path = 'tools/package/Install-AdoToolkit.ps1'; Patterns = @('AdoToolkit-{0}.zip', 'AdoToolkit-{0}-win-x64.zip') }
 )
 # The changelog groups of Keep a Changelog, in its order. An internal change reaches the notes only.

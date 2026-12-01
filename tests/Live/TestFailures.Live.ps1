@@ -439,7 +439,7 @@ try {
 
     # V-37: the two bug fields added in 0.9.15. The bug lookup runs inside the cmdlet, where the raw
     # response is not visible, so this check sends its own projected request for the bugs the module
-    # reported, with the seven-field list the resolver uses, and compares what came back with what
+    # reported, with the nine-field list the resolver uses, and compares what came back with what
     # the module produced for the same IDs. Only counts, shape names and verdict codes are printed:
     # no identity, no date, no title.
     try {
@@ -451,7 +451,7 @@ try {
         if ($moduleIds.Count -eq 0) { Write-AdoLiveResult 'INCONCLUSIVE V-37 NO_BUGS_ON_REPORTED_TESTS' }
         else {
             $projection = @('System.Id', 'System.Title', 'System.State', 'System.WorkItemType', 'System.TeamProject',
-                'System.CreatedDate', 'System.AssignedTo')
+                'System.CreatedDate', 'System.AssignedTo', 'System.Tags', 'Microsoft.VSTS.Common.ClosedDate')
             # In batches of at most 200 IDs, as the module reads bugs: the server refuses a larger one.
             $fieldList = ((@($projection | ForEach-Object { '"' + $_ + '"' })) -join ',')
             $returned = @(for ($offset = 0; $offset -lt $requested.Count; $offset += 200) {

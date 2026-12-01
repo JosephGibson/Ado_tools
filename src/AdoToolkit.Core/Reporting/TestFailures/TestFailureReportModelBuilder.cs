@@ -72,7 +72,14 @@ public static class TestFailureReportModelBuilder
             // Every failure, shown or not, so -IncludeFlaky changes which rows show and never which
             // errors exist. The groups are the report's: an attempt of a flaky test left out, in a run
             // that is not listed, belongs to no group.
-            Errors = ErrorClassifier.Classify(ordered, grouping, BuiltInErrorRules.AfterConfigured(options.ErrorRules)),
+            Errors = ErrorClassifier.Classify(ordered, grouping, BuiltInErrorRules.AfterConfigured(options.ErrorRules), options.GroupLanguages,
+                new ErrorTriageInput
+                {
+                    Builds = set.History, HistoryTests = set.HistoryTests,
+                    // An entry of reporting.knownIssues names a work item of its own collection only.
+                    KnownIssues = [.. options.KnownIssues.Where(issue => issue.CollectionUri.Equals(collection))],
+                    WorkItems = [.. set.KnownIssues, .. ordered.SelectMany(static failure => failure.Bugs)], QueueTime = set.Build.QueueTime,
+                }),
         };
     }
 

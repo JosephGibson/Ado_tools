@@ -1,8 +1,12 @@
+using System.Text.Json;
+using AdoToolkit.Core.Http;
+using AdoToolkit.Core.Reporting.Errors;
+using AdoToolkit.Core.Reporting.Highlighting;
 using AdoToolkit.Core.TestRuns;
 
 namespace AdoToolkit.Core.Tests.TestRuns;
 
-// What history keeps of a failed result's error message (D-8): the start that the classifier reads,
+// What history keeps of a failed result's error message: the start that the classifier reads,
 // as the listing sent it, and for each test at most five distinct starts of a build.
 [Trait("Culture", "Invariant")]
 public sealed class HistoryErrorsTests
@@ -52,6 +56,97 @@ public sealed class HistoryErrorsTests
         Assert.True(errors.Dropped);
         Assert.Equal(["Tests_EN", "Tests_FR", "Tests_EN", "Tests_FR", "Tests_EN"], errors.Keys);
         Assert.False(data.Errors.ContainsKey(quiet));
+    }
+
+    // Each start keeps the distinct frames of the test's own code that its results listed, five at
+    // most: one message thrown at two places keeps both places, and a sixth frame marks the frames
+    // dropped, as a sixth start marks the starts.
+    [Fact]
+    public void AStartKeepsEachDistinctFrameOfItsResults()
+    {
+        static TestResultRecord Record(int id, string message, string? frame) => new()
+        { RunId = 1, ResultId = id, RunOrder = 1, PipelineKey = "Tests_EN", Outcome = "Failed", ErrorMessage = message, Frame = frame };
+        TestIdentity identity = TestIdentity.ForAutomated("Synthetic.dll", "Synthetic.Tests.Totals");
+        TestIdentityGroup two = new()
+        {
+            Identity = identity,
+            Records = [Record(1, "Cart is empty", "Synthetic.Pages.CartPage.Open"), Record(2, "Cart is empty", "Synthetic.Pages.CartPage.Add"),
+                Record(3, "Cart is empty", "Synthetic.Pages.CartPage.Open"), Record(4, "Cart is gone", null)],
+        };
+        HistoryErrors errors = HistoryBuildData.FromGroups([two], TestContext.Current.CancellationToken).Errors[identity];
+        Assert.Equal(["Cart is empty", "Cart is gone"], errors.Starts);
+        Assert.Equal(["Synthetic.Pages.CartPage.Open", "Synthetic.Pages.CartPage.Add"], errors.Frames[0]);
+        Assert.Empty(errors.Frames[1]);
+        Assert.False(errors.Dropped);
+
+        TestIdentityGroup six = new()
+        {
+            Identity = identity,
+            Records = [.. Enumerable.Range(1, 6).Select(static id => Record(id, "Cart is empty", "Synthetic.Pages.Page" + id.ToString(CultureInfo.InvariantCulture) + ".Open"))],
+        };
+        HistoryErrors many = HistoryBuildData.FromGroups([six], TestContext.Current.CancellationToken).Errors[identity];
+        Assert.Equal(HistoryErrors.MaximumFrames, Assert.Single(many.Frames).Count);
+        Assert.Equal((false, true), (many.Dropped, many.FramesDropped));
+        Assert.False(errors.FramesDropped);
+    }
+
+    // A test rerun inside its task keeps its attempts in sub-results, which a listing does not carry,
+    // and a failed result without a message says nothing of its error: either leaves the test's errors
+    // in that build incomplete. A test that failed with its messages, or passed, is complete.
+    [Fact]
+    public void ARerunOrAResultWithoutAMessageLeavesTheTestsErrorsIncomplete()
+    {
+        static TestIdentityGroup Group(string name, params TestResultRecord[] records) =>
+            new() { Identity = TestIdentity.ForAutomated("Synthetic.dll", "Synthetic.Tests." + name), Records = records };
+        static TestResultRecord Record(int id, string outcome, string? message, string? groupType = null) => new()
+        { RunId = 1, ResultId = id, RunOrder = 1, PipelineKey = "Tests_EN", Outcome = outcome, ErrorMessage = message, ResultGroupType = groupType };
+        TestIdentityGroup rerun = Group("Rerun", Record(1, "Passed", null, "rerun"));
+        TestIdentityGroup silent = Group("Silent", Record(2, "Failed", "Cart is empty"), Record(3, "Failed", null));
+        TestIdentityGroup failed = Group("Failed", Record(4, "Failed", "Cart is empty"));
+        TestIdentityGroup passed = Group("Passed", Record(5, "Passed", null));
+        // A message of white space only says nothing either.
+        TestIdentityGroup blank = Group("Blank", Record(6, "Failed", " \r\n"));
+        HistoryBuildData data = HistoryBuildData.FromGroups([rerun, silent, failed, passed, blank], TestContext.Current.CancellationToken);
+        Assert.True(data.Incomplete.SetEquals([rerun.Identity, silent.Identity, blank.Identity]));
+    }
+
+    // A failed result's listed trace gives its record the first frame of the test's own code, as an
+    // error's key holds it; a passed result, no trace, or no such frame gives none.
+    [Fact]
+    public void ARecordKeepsTheOwnFrameOfAFailedResultsListedTrace()
+    {
+        AdoTestRun run = new()
+        {
+            Id = 201, Name = "UI tests", BuildId = 401, State = "Completed", TeamProject = "Synthetic Web", CollectionUri = new Uri("https://ado.example.test/Collection/"),
+        };
+        PipelineGrouping grouping = PipelineGrouping.Create([run]);
+        const string Trace = "   at Vendor.Driver.Click()\r\n   at Synthetic.Pages.CartPage.<AddAsync>d__4.MoveNext() in C:\\agent\\_work\\1\\s\\CartPage.cs:line 9";
+        TestResultRecord Record(string outcome, string? trace) => TestFailureRetrievalService.ToRecord(new TestResultListingDto
+        {
+            Id = 1, Outcome = outcome, AutomatedTestName = "Synthetic.Tests.CartTests.Add", ErrorMessage = "Cart is empty", StackTrace = trace,
+        }, run, 1, grouping);
+        Assert.Equal("Synthetic.Pages.CartPage.AddAsync", Record("Failed", Trace).Frame);
+        Assert.Null(Record("Passed", Trace).Frame);
+        Assert.Null(Record("Failed", null).Frame);
+        Assert.Null(Record("Failed", "   at Vendor.Driver.Click()").Frame);
+    }
+
+    // A listing keeps only the lines of a trace that its frame is read from, so a large outage does
+    // not hold every trace whole until its records are made.
+    [Fact]
+    public void AListingKeepsTheLinesOfATraceThatItsFrameIsReadFrom()
+    {
+        string[] lines = [.. Enumerable.Range(1, 200).Select(static line => "   at Vendor.Driver.Step" + line.ToString(CultureInfo.InvariantCulture) + "()")];
+        lines[StackTraceLexer.MaximumFrameLines - 1] = "   at Synthetic.Pages.CartPage.Add() in C:\\agent\\_work\\1\\s\\CartPage.cs:line 9";
+        string json = "{\"count\":1,\"value\":[{\"id\":1,\"outcome\":\"Failed\",\"automatedTestName\":\"Synthetic.Tests.CartTests.Add\",\"stackTrace\":"
+            + JsonSerializer.Serialize(string.Join("\r\n", lines)) + "}]}";
+        TestResultListingDto listed = Assert.Single(JsonSerializer.Deserialize(json, AdoJsonContext.Default.TestResultListingPageDto)!.Value!);
+        Assert.Equal(string.Join("\r\n", lines.Take(StackTraceLexer.MaximumFrameLines)), listed.StackTrace);
+        Assert.Equal("Synthetic.Pages.CartPage.Add", ErrorText.KeyFrameOf(listed.AutomatedTestName, listed.StackTrace));
+        // A trace without a line break is kept to a bound.
+        TestResultListingDto wide = Assert.Single(JsonSerializer.Deserialize("{\"count\":1,\"value\":[{\"id\":1,\"stackTrace\":\"" + new string('x', 300_000) + "\"}]}",
+            AdoJsonContext.Default.TestResultListingPageDto)!.Value!);
+        Assert.Equal(TraceHeadConverter.MaximumCharacters, wide.StackTrace!.Length);
     }
 
     // A build keeps at most MaximumCharacters of distinct starts, so a large outage stays small in

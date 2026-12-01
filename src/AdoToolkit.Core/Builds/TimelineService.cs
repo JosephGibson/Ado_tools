@@ -35,7 +35,7 @@ public sealed class TimelineService
                 State = value.State, Result = value.Result, StartTime = value.StartTime?.ToUniversalTime(), FinishTime = value.FinishTime?.ToUniversalTime(),
                 Attempt = value.Attempt, Identifier = value.Identifier, PreviousAttempts = (value.PreviousAttempts ?? []).AsReadOnly(),
                 ErrorCount = value.ErrorCount, WarningCount = value.WarningCount, Issues = (value.Issues ?? []).AsReadOnly(),
-                LogId = value.Log?.Id, BuildId = buildId, CollectionUri = connection.CollectionUri,
+                LogId = value.Log?.Id, BuildId = buildId, TeamProject = project, CollectionUri = connection.CollectionUri,
             });
         }
         return new TimelineTree(records, culture, cancellationToken).Ordered;

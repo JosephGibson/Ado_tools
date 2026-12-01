@@ -183,8 +183,9 @@ internal sealed partial class UpdateFolderCommit(UpdateHttp.Limits limits, Actio
         return AdoToolkitUpdateStatus.Installed;
     }
 
-    // The commit. A sharing violation, from an antivirus scan of freshly written files, is retried
-    // with growing delays; a target that exists is never retried.
+    // The commit. A sharing violation or an access denied, from an antivirus scan or an indexer that
+    // holds a freshly written file, is retried with growing delays; a target that exists is never
+    // retried.
     private async Task MoveAsync(string source, string target)
     {
         TimeSpan delay = limits.CommitRetryDelay;
@@ -197,7 +198,7 @@ internal sealed partial class UpdateFolderCommit(UpdateHttp.Limits limits, Actio
                 return;
             }
             catch (Exception error) when (attempt < limits.CommitAttempts && !Path.Exists(target)
-                && (UpdateGuards.IsSharingViolation(error) || error is UnauthorizedAccessException))
+                && (UpdateGuards.IsSharingViolation(error) || UpdateGuards.IsAccessDenied(error)))
             {
                 await Task.Delay(delay, CancellationToken.None).ConfigureAwait(false);
                 delay += delay;

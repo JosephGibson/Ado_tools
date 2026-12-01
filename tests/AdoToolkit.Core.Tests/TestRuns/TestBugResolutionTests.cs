@@ -1,5 +1,6 @@
 using System.Net.Http;
 using System.Text.Json.Nodes;
+using AdoToolkit.Core.Configuration;
 using AdoToolkit.Core.Reporting.TestFailures;
 using AdoToolkit.Core.Tests.Http;
 using AdoToolkit.Core.Tests.Reporting.TestFailures;
@@ -62,7 +63,7 @@ public sealed class TestBugResolutionTests
         string bugs = Assert.Single(handler.Requests, static request => request.Body?.Contains(TestRunFixture.BugBatch, StringComparison.Ordinal) == true).Body!;
         Assert.Contains("\"ids\":[3001,3002,3050,3060,3080]", bugs, StringComparison.Ordinal);
         Assert.Contains("\"fields\":[\"System.Id\",\"System.Title\",\"System.State\",\"System.WorkItemType\",\"System.TeamProject\","
-            + "\"System.CreatedDate\",\"System.AssignedTo\"]", bugs, StringComparison.Ordinal);
+            + "\"System.CreatedDate\",\"System.AssignedTo\",\"System.Tags\",\"Microsoft.VSTS.Common.ClosedDate\"]", bugs, StringComparison.Ordinal);
         Assert.Single(handler.Requests, static request => request.Uri.AbsolutePath.EndsWith("/workitemtypecategories/Microsoft.BugCategory", StringComparison.Ordinal));
         Assert.All(handler.Requests.Where(static request => request.Uri.AbsolutePath.EndsWith("/states", StringComparison.Ordinal)),
             static request => Assert.EndsWith("api-version=6.0-preview.1", request.Uri.Query, StringComparison.Ordinal));
@@ -222,7 +223,7 @@ public sealed class TestBugResolutionTests
         string html = TestFailureReportFixture.Render(model);
         TestFailureReportValidator.Validate(new StringReader(html), model);
         Assert.Contains("data-diagnostic=\"BugLookupFailed\"", html, StringComparison.Ordinal);
-        Assert.Contains("Les bogues des tests du build 401 n’ont pas pu être lus", html, StringComparison.Ordinal);
+        Assert.Contains("Les bogues et les problèmes connus du build 401 n’ont pas pu être lus", html, StringComparison.Ordinal);
         // The card shows the bug as a grey chip and says that it was not read.
         Assert.Contains("<li data-bug=\"2001\"><a class=\"bug-marker bug-unread\" rel=\"noreferrer\" href=\"https://ado.example.test/Collection/%C3%89quipe%20Web/_workitems/edit/2001\""
             + " title=\"Non lu\">#2001</a> <span class=\"bug-unread\">Non lu</span></li>", html, StringComparison.Ordinal);
@@ -474,10 +475,57 @@ public sealed class TestBugResolutionTests
         Assert.DoesNotContain(" data-open-bug>", none, StringComparison.Ordinal);
     }
 
-    private static async Task<AdoBuildTestFailureSet> RetrieveAsync(FakeHttpMessageHandler handler)
+    // The work items of reporting.knownIssues travel in the batch of the bugs, whatever their type and
+    // project, closed ones included, with their tags and closing date, in ID order; one that does not
+    // come back keeps its link, without a title and without a bug's diagnostic. A test's bug brings its
+    // tags too.
+    [Fact]
+    public async Task KnownIssuesAreReadWithTheBugsClosedOnesIncluded()
+    {
+        const string TaskStates = """{"count":2,"value":[{"name":"Actif","category":"InProgress"},{"name":"Fermé","category":"Completed"}]}""";
+        JsonNode bug = Catalog(2001)[0];
+        bug["fields"]!["System.Tags"] = "Panier; e1-0123456789abcdef";
+        JsonObject closed = Item(4211, "Panne de la file de messages", "Fermé", "Tâche", project: "Équipe Infra");
+        closed["fields"]!["Microsoft.VSTS.Common.ClosedDate"] = "2026-11-02T10:30:00-04:00";
+        closed["fields"]!["System.Tags"] = "Infra ; e1-fedcba9876543210;";
+        JsonObject open = Item(4300, "Le paiement expire", "Active");
+        TestRunFixture fixture = Scenario(Detail(101, null, 2001), Detail(102), Detail(103))
+            .RouteBatch(TestRunFixture.BugBatch, Items(bug, closed, open))
+            .Route("workitemtype-states-bug.json", "/workitemtypes/Bug/states")
+            .RouteBody(TaskStates, "/%C3%89quipe%20Infra/_apis/wit/workitemtypes/T%C3%A2che/states");
+        using FakeHttpMessageHandler handler = fixture.Handler();
+        AdoBuildTestFailureSet set = await RetrieveAsync(handler, 4400, 4300, 4211, 4300);
+        Assert.Equal([4211, 4300, 4400], set.KnownIssues.Select(static issue => issue.Id));
+        AdoTestBug infra = set.KnownIssues[0];
+        Assert.Equal(("Tâche", "Équipe Infra", false), (infra.WorkItemType, infra.TeamProject, infra.IsOpen));
+        Assert.Equal(new DateTimeOffset(2026, 11, 2, 14, 30, 0, TimeSpan.Zero), infra.ClosedDate);
+        Assert.Equal(TimeSpan.Zero, infra.ClosedDate!.Value.Offset);
+        Assert.Equal(["Infra", "e1-fedcba9876543210"], infra.Tags);
+        Assert.False(infra.IsAssociatedWithResult || infra.IsLinkedToTestCase);
+        Assert.Equal((true, (DateTimeOffset?)null), (set.KnownIssues[1].IsOpen, set.KnownIssues[1].ClosedDate));
+        Assert.Empty(set.KnownIssues[1].Tags);
+        AdoTestBug unread = set.KnownIssues[2];
+        Assert.Equal((null, null, (bool?)null), (unread.Title, unread.State, unread.IsOpen));
+        Assert.Empty(set.Diagnostics);
+        Assert.Equal(["Panier", "e1-0123456789abcdef"], Assert.Single(Failure(set, "Valid").Bugs).Tags);
+        string body = Assert.Single(handler.Requests, static request => request.Body?.Contains(TestRunFixture.BugBatch, StringComparison.Ordinal) == true).Body!;
+        Assert.Contains("\"ids\":[2001,4211,4300,4400]", body, StringComparison.Ordinal);
+        // The map alone, with no bug on any test, is read in one batch.
+        TestRunFixture alone = Scenario(Detail(101), Detail(102), Detail(103)).RouteBatch(TestRunFixture.BugBatch, Items(Item(4300, "Le paiement expire", "Active")))
+            .Route("workitemtype-states-bug.json", "/workitemtypes/Bug/states");
+        using FakeHttpMessageHandler aloneHandler = alone.Handler();
+        Assert.Equal(4300, Assert.Single((await RetrieveAsync(aloneHandler, 4300)).KnownIssues).Id);
+        Assert.Single(aloneHandler.Requests, static request => request.Body?.Contains(TestRunFixture.BugBatch, StringComparison.Ordinal) == true);
+    }
+
+    private static async Task<AdoBuildTestFailureSet> RetrieveAsync(FakeHttpMessageHandler handler, params int[] knownIssues)
     {
         using HttpClient client = new(handler, disposeHandler: false);
-        return await TestRunFixture.Service(client).GetAsync(TestRunFixture.Build(), new TestFailureQuery { HistoryCount = 1 },
+        return await TestRunFixture.Service(client).GetAsync(TestRunFixture.Build(), new TestFailureQuery
+            {
+                HistoryCount = 1,
+                KnownIssues = [.. knownIssues.Select(static id => new KnownIssueOptions { CollectionUri = TestRunFixture.Connection.CollectionUri, WorkItem = id, Patterns = ["*timed out*"] })],
+            },
             CultureInfo.InvariantCulture, TestContext.Current.CancellationToken);
     }
 

@@ -4,7 +4,7 @@ external help file: AdoToolkit.PowerShell.dll-Help.xml
 HelpUri: ''
 Locale: fr-CA
 Module Name: AdoToolkit
-ms.date: 10-02-2026
+ms.date: 11-30-2026
 PlatyPS schema version: 2024-05-01
 title: Get-AdoBuildFailure
 ---
@@ -35,7 +35,7 @@ Aucun alias.
 
 ## DESCRIPTION
 
-Construit l’arbre parentId, conserve la tentative la plus récente par identifier et supprime les enregistrements remplacés avec leurs sous-arbres. Sélectionne les enregistrements failed les plus profonds, ainsi que canceled lorsque le build a été annulé. IncludeWarnings ajoute les enregistrements succeededWithIssues les plus profonds. Les noms de types ne déterminent pas les échecs. Les chemins joignent les noms des ancêtres avec ›. Lit la liste des journaux une fois par build pour obtenir le nombre de lignes, sans télécharger leur contenu. Les identifiants de journaux et nombres de lignes absents restent null. Avec BuildId, lit d’abord les métadonnées du build via BuildsList et buildIds; un build reçu du pipeline fournit déjà ces métadonnées. Une autre collection produit une erreur AdoConnectionMismatch pour cette entrée.
+Construit l’arbre parentId, conserve la tentative la plus récente par identifier et supprime les enregistrements remplacés avec leurs sous-arbres. Sélectionne les enregistrements failed les plus profonds, ainsi que canceled lorsque le build a été annulé. IncludeWarnings ajoute les enregistrements succeededWithIssues les plus profonds, et un enregistrement failed reste sélectionné lorsqu’aucun des enregistrements situés sous lui n’a échoué, même si l’un d’eux a réussi avec des problèmes. Les noms de types ne déterminent pas les échecs. Les chemins joignent les noms des ancêtres avec ›. Lit la liste des journaux une fois par build pour obtenir le nombre de lignes, sans télécharger leur contenu. Les identifiants de journaux et nombres de lignes absents restent null. Avec BuildId, lit d’abord les métadonnées du build via BuildsList et buildIds; un build reçu du pipeline fournit déjà ces métadonnées. Une autre collection produit une erreur AdoConnectionMismatch pour cette entrée.
 
 ## EXAMPLES
 
@@ -93,7 +93,7 @@ HelpMessage: ''
 
 ### -IncludeWarnings
 
-Inclut les enregistrements succeededWithIssues les plus profonds.
+Inclut les enregistrements succeededWithIssues les plus profonds. Un travail ou une phase failed reste dans la sortie lorsqu’aucun des enregistrements situés en dessous n’a échoué, même si l’un d’eux a réussi avec des problèmes.
 
 ```yaml
 Type: System.Management.Automation.SwitchParameter

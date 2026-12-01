@@ -12,6 +12,7 @@
   <data name="PlainHttp" xml:space="preserve"><value>Cette collection utilise HTTP. Les échanges d’authentification Windows ne sont pas protégés par TLS.</value></data>
   <data name="InvalidConfiguration" xml:space="preserve"><value>La configuration n’est pas valide : {0}</value></data>
   <data name="UnknownConfiguration" xml:space="preserve"><value>Propriété de configuration inconnue conservée : {0}</value></data>
+  <data name="OtherSignatureScheme" xml:space="preserve"><value>{0} est une signature du schéma {1}, et cette version écrit le schéma {2} : elle ne correspond à aucune erreur.</value></data>
   <data name="NewerConfiguration" xml:space="preserve"><value>Le schéma de configuration {0} est plus récent que le schéma 1 pris en charge. Les modifications sont refusées.</value></data>
   <data name="FileOutput" xml:space="preserve"><value>Impossible d’écrire le fichier : {0}</value></data>
   <data name="UnsupportedCulture" xml:space="preserve"><value>La culture {0} n’est pas prise en charge ; l’anglais sera utilisé.</value></data>
@@ -134,7 +135,7 @@
   <data name="UngroupedTestResult" xml:space="preserve"><value>Le résultat {0} de la série {1} n’a pas de nom de test automatisé; ses tentatives ne peuvent pas être regroupées.</value></data>
   <data name="InvalidTestCaseReference" xml:space="preserve"><value>Le résultat {0} de la série {1} a une référence de cas de test qui n’est pas un entier positif.</value></data>
   <data name="UnresolvedTestCase" xml:space="preserve"><value>Le cas de test {0} est introuvable ou inaccessible; le lien vers son ID est conservé.</value></data>
-  <data name="BugLookupFailed" xml:space="preserve"><value>Les bogues des tests du build {0} n’ont pas pu être lus; les ID de bogues des résultats de test restent des liens, sans titre, état ni indication de bogue ouvert.</value></data>
+  <data name="BugLookupFailed" xml:space="preserve"><value>Les bogues et les problèmes connus du build {0} n’ont pas pu être lus; les ID de bogues des résultats de test et les problèmes connus restent des liens, sans titre, état ni indication de bogue ouvert.</value></data>
   <data name="UnresolvedBug" xml:space="preserve"><value>Le bogue {0} est introuvable ou inaccessible; le lien vers son ID est conservé.</value></data>
   <data name="BugMetadataUnavailable" xml:space="preserve"><value>Les types de bogues ou les catégories d’états du projet {0} n’ont pas pu être lus : un élément de travail lié compte comme bogue seulement si son type est Bug, et un bogue est ouvert sauf si son état est Closed, Done ou Removed.</value></data>
   <data name="HistoryUnavailable" xml:space="preserve"><value>Le build {0} n’a pas pu être lu; sa barre et ses cellules d’historique sont indisponibles.</value></data>
@@ -343,6 +344,33 @@
   <data name="TestReportRuleWebDriverSession" xml:space="preserve"><value>Échec de la session WebDriver</value></data>
   <data name="TestReportRulePageLoadTimeout" xml:space="preserve"><value>Délai de chargement de la page dépassé</value></data>
   <data name="TestReportRulePlaywrightTimeout" xml:space="preserve"><value>Délai d’attente Playwright dépassé</value></data>
+  <data name="TestReportRuleNetworkTimeout" xml:space="preserve"><value>Délai d’attente réseau dépassé</value></data>
+  <data name="TestReportRuleConnectionReset" xml:space="preserve"><value>Connexion réinitialisée</value></data>
+  <data name="TestReportRuleTlsFailure" xml:space="preserve"><value>Échec de la connexion sécurisée</value></data>
+  <data name="TestReportRuleDatabaseUnavailable" xml:space="preserve"><value>Base de données indisponible</value></data>
+  <data name="TestReportKnownIssue" xml:space="preserve"><value>Problème connu {0}</value></data>
+  <data name="TestReportKnownIssues" xml:space="preserve"><value>Problèmes connus</value></data>
+  <data name="TestReportTrackedBy" xml:space="preserve"><value>Suivi par {0} ({1} des {2} tests)</value></data>
+  <data name="TestReportNoKnownIssue" xml:space="preserve"><value>Aucun problème connu</value></data>
+  <data name="TestReportWithoutKnownIssue" xml:space="preserve"><value>Sans problème connu</value></data>
+  <data name="TestReportClosedOn" xml:space="preserve"><value>Fermé le {0}</value></data>
+  <data name="TestReportClosedBeforeBuild" xml:space="preserve"><value>Fermé avant ce build</value></data>
+  <data name="TestReportErrorTrend" xml:space="preserve"><value>Tendance de l’erreur</value></data>
+  <data name="TestReportTrendNewError" xml:space="preserve"><value>Nouvelle</value></data>
+  <data name="TestReportTrendStillFailing" xml:space="preserve"><value>Toujours en échec</value></data>
+  <data name="TestReportTrendFlaky" xml:space="preserve"><value>Instable d’un build à l’autre</value></data>
+  <data name="TestReportTrendFixed" xml:space="preserve"><value>Corrigée</value></data>
+  <data name="TestReportTrendUnknown" xml:space="preserve"><value>Tendance inconnue</value></data>
+  <data name="TestReportFirstSeen" xml:space="preserve"><value>Vue pour la première fois dans {0}</value></data>
+  <data name="TestReportLastSeen" xml:space="preserve"><value>Vue pour la dernière fois dans {0}</value></data>
+  <data name="TestReportTestsPerBuild" xml:space="preserve"><value>Tests par build</value></data>
+  <data name="TestReportFixedErrors" xml:space="preserve"><value>Erreurs corrigées</value></data>
+  <data name="TestReportFixedNote" xml:space="preserve"><value>Ces erreurs ont causé des échecs dans un build antérieur de l’historique et sont absentes de ce build : chacun de leurs tests qui y ont été exécutés a réussi, ou a échoué avec d’autres erreurs.</value></data>
+  <data name="TestReportListedByText" xml:space="preserve"><value>Listée d’après son texte : les builds antérieurs n’ont pas listé l’appel qui la distingue</value></data>
+  <data name="TestReportSignature" xml:space="preserve"><value>Signature</value></data>
+  <data name="TestReportSignatures" xml:space="preserve"><value>Signatures</value></data>
+  <data name="TestReportSignatureHint" xml:space="preserve"><value>Identique dans tous les builds : indiquez-la dans le titre ou les balises d’un bogue, ou dans reporting.knownIssues, pour désigner le problème connu de cette erreur</value></data>
+  <data name="TestReportCommonValues" xml:space="preserve"><value>Valeurs les plus fréquentes</value></data>
   <data name="ExportTestFailureReport" xml:space="preserve"><value>Exporter le rapport des tests en échec</value></data>
   <data name="ExportTestFailureReportWithAttachments" xml:space="preserve"><value>Exporter le rapport des tests en échec et télécharger les pièces jointes dans {0}</value></data>
   <data name="ProgressAttachmentDownload" xml:space="preserve"><value>Téléchargement des pièces jointes : {0} de {1}</value></data>

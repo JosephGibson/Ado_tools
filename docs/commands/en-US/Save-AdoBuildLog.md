@@ -4,7 +4,7 @@ external help file: AdoToolkit.PowerShell.dll-Help.xml
 HelpUri: ''
 Locale: en-US
 Module Name: AdoToolkit
-ms.date: 10-01-2026
+ms.date: 11-30-2026
 PlatyPS schema version: 2024-05-01
 title: Save-AdoBuildLog
 ---
@@ -29,7 +29,7 @@ No aliases.
 
 ## DESCRIPTION
 
-Reads the log list, then copies the received bytes without re-encoding into a temporary file in the destination directory. After validation and flushing to disk, atomically replaces Build-<id>-Log-<logId>.txt. Overwrites existing files by default and returns FileInfo. Downloads have a ten-minute total budget and sixty-second inactivity timeout; each retry restarts a fresh temporary file. An empty log is valid only when the list reports zero lines. Tail uses a zero-based inclusive range (V-14 assumption awaiting confirmation at work). BuildId and LogId bind by property name from AdoBuildFailure. Logs remain local work data.
+Reads the log list, then copies the received bytes without re-encoding into a temporary file in the destination directory. After validation and flushing to disk, atomically replaces Build-<id>-Log-<logId>.txt. Overwrites existing files by default and returns FileInfo. Downloads have a ten-minute total budget and sixty-second inactivity timeout; each retry restarts a fresh temporary file. An empty log is valid only when the list reports zero lines. Tail uses a zero-based inclusive range (V-14 assumption awaiting confirmation at work). BuildId and LogId bind by property name from AdoBuildFailure and AdoTimelineRecord, as Project and CollectionUri do. Logs remain local work data.
 
 ## EXAMPLES
 
@@ -152,7 +152,7 @@ HelpMessage: ''
 
 ### -Project
 
-Project name; accepts the `TeamProject` property from piped failures. Defaults to the connection project when no value is supplied.
+Project name; accepts the `TeamProject` property from piped failures and timeline records, which name the project of their build. Defaults to the connection project when no value is supplied.
 
 ```yaml
 Type: System.String
@@ -174,7 +174,7 @@ HelpMessage: ''
 
 ### -CollectionUri
 
-Provenance property bound automatically from the failure. A different collection produces a per-input error.
+Provenance property bound automatically from the failure or the timeline record. A different collection produces a per-input error.
 
 ```yaml
 Type: System.Uri
@@ -244,6 +244,8 @@ Supports ErrorAction, ErrorVariable, Verbose, Debug, and WarningAction.
 ## INPUTS
 
 ### AdoToolkit.Core.Builds.AdoBuildFailure
+
+### AdoToolkit.Core.Builds.AdoTimelineRecord
 
 ## OUTPUTS
 

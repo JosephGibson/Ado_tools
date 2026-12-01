@@ -23,7 +23,7 @@ Read it before changing one, and correct it in the same change.
   runs one table of zips through the installer and the cmdlet, and it and
   `tests/AdoToolkit.PowerShell.Tests/UpdatePortable.Pester.ps1` install what
   `New-AdoReleaseArchive` builds.
-- The cmdlet count, 23, is asserted in `Assert-AdoPackage`,
+- The cmdlet count, 24, is asserted in `Assert-AdoPackage`,
   `tools/package/Publish-AdoToolkitPackage.ps1` and
   `tools/package/portable/Start-AdoToolkit.ps1`.
 - `tools/package/Install-AdoToolkit.ps1` is self-contained: it dot-sources nothing.

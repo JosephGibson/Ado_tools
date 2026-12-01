@@ -16,8 +16,10 @@ namespace AdoToolkit.Core.TestRuns;
 internal sealed class TestBugResolver
 {
     private const string BugCategory = "Microsoft.BugCategory";
+    // The tags hold an error signature that a team writes there, and the closing date says whether a
+    // known issue was closed before a build was queued (V-45).
     private static readonly string[] Fields = ["System.Id", "System.Title", "System.State", "System.WorkItemType", "System.TeamProject",
-        "System.CreatedDate", "System.AssignedTo"];
+        "System.CreatedDate", "System.AssignedTo", "System.Tags", "Microsoft.VSTS.Common.ClosedDate"];
     // Used only when a project's metadata cannot be read: the Bug type name, and the Completed and
     // Removed states of the Bug types of the Agile, Scrum and CMMI processes.
     private static readonly string[] DefaultBugTypes = ["Bug"];
@@ -38,12 +40,16 @@ internal sealed class TestBugResolver
             log, counter: counter, gate: gate);
     }
 
-    // Returns one list per test, in the order given, each ordered by ID and without its closed bugs.
-    internal async Task<IReadOnlyList<IReadOnlyList<AdoTestBug>>> ResolveAsync(IReadOnlyList<TestBugReferences> tests, int buildId,
-        string project, CultureInfo culture, List<AdoDiagnostic> diagnostics, CancellationToken cancellationToken)
+    // Returns one list per test, in the order given, each ordered by ID and without its closed bugs,
+    // and the work items of the known issues, read in the same batches whatever their type, closed
+    // ones included, in ID order. A known issue that could not be read is kept without a title.
+    internal async Task<(IReadOnlyList<IReadOnlyList<AdoTestBug>> Bugs, IReadOnlyList<AdoTestBug> KnownIssues)> ResolveAsync(
+        IReadOnlyList<TestBugReferences> tests, IReadOnlyList<int> knownIssues, int buildId, string project, CultureInfo culture,
+        List<AdoDiagnostic> diagnostics, CancellationToken cancellationToken)
     {
-        int[] candidates = tests.SelectMany(static test => test.Associated.Concat(test.Linked)).Distinct().Order().ToArray();
-        if (candidates.Length == 0) return Compose(tests, new Dictionary<int, BugData>(), new HashSet<int>());
+        int[] knownIds = [.. knownIssues.Where(static id => id > 0).Distinct().Order()];
+        int[] candidates = tests.SelectMany(static test => test.Associated.Concat(test.Linked)).Concat(knownIds).Distinct().Order().ToArray();
+        if (candidates.Length == 0) return (Compose(tests, new Dictionary<int, BugData>(), new HashSet<int>()), []);
         Dictionary<int, WorkItemDto> read;
         try
         {
@@ -54,8 +60,9 @@ internal sealed class TestBugResolver
             // Associated IDs stay as links; linked work items cannot be told apart from bugs without their type.
             diagnostics.Add(DiagnosticMessageRenderer.Create(DiagnosticCodes.BugLookupFailed, culture,
                 arguments: [buildId.ToString(CultureInfo.InvariantCulture)]));
-            return Compose(tests, tests.SelectMany(static test => test.Associated).Distinct()
-                .ToDictionary(id => id, id => BugData.Unresolved(id, project)), new HashSet<int>());
+            return (Compose(tests, tests.SelectMany(static test => test.Associated).Distinct()
+                .ToDictionary(id => id, id => BugData.Unresolved(id, project)), new HashSet<int>()),
+                [.. knownIds.Select(id => ToBug(BugData.Unresolved(id, project), false, false))]);
         }
         HashSet<string> warned = new(StringComparer.OrdinalIgnoreCase);
         void Degraded(string name)
@@ -85,11 +92,12 @@ internal sealed class TestBugResolver
                 linkedBugs.Add(id);
         }
         // The state lists that the second loop needs, read together in the same way.
+        HashSet<int> knownSet = [.. knownIds];
         List<(string Owner, string Type)> stateKeys = [];
         HashSet<string> seenKeys = new(StringComparer.OrdinalIgnoreCase);
         foreach (int id in candidates)
         {
-            if ((!associated.Contains(id) && !linkedBugs.Contains(id)) || !read.TryGetValue(id, out WorkItemDto? item)) continue;
+            if ((!associated.Contains(id) && !linkedBugs.Contains(id) && !knownSet.Contains(id)) || !read.TryGetValue(id, out WorkItemDto? item)) continue;
             string owner = Project(item) ?? project;
             if (Text(item, "System.State") is null || Text(item, "System.WorkItemType") is not { } type || !RequestBuilder.IsPathSegment(type)) continue;
             if (!cache.TryGetStates(owner, type, out _) && seenKeys.Add(owner + "\u001f" + type)) stateKeys.Add((owner, type));
@@ -101,11 +109,14 @@ internal sealed class TestBugResolver
         foreach (int id in candidates)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (!associated.Contains(id) && !linkedBugs.Contains(id)) continue;
+            bool isBug = associated.Contains(id) || linkedBugs.Contains(id);
+            if (!isBug && !knownSet.Contains(id)) continue;
             if (!read.TryGetValue(id, out WorkItemDto? item))
             {
-                diagnostics.Add(DiagnosticMessageRenderer.Create(DiagnosticCodes.UnresolvedBug, culture, id,
-                    [id.ToString(CultureInfo.InvariantCulture)]));
+                // A known issue that no test refers to keeps its link without a diagnostic of a bug.
+                if (isBug)
+                    diagnostics.Add(DiagnosticMessageRenderer.Create(DiagnosticCodes.UnresolvedBug, culture, id,
+                        [id.ToString(CultureInfo.InvariantCulture)]));
                 bugs[id] = BugData.Unresolved(id, project);
                 continue;
             }
@@ -120,10 +131,15 @@ internal sealed class TestBugResolver
                 if (known is null || !known.TryGetValue(state, out category)) Degraded(owner);
             }
             bugs[id] = new BugData(id, Text(item, "System.Title"), state, type, owner, reported, category, IsOpen(state, category), true,
-                WorkItemFieldValues.Date(item.Fields, "System.CreatedDate"), WorkItemFieldValues.Identity(item.Fields, "System.AssignedTo"));
+                WorkItemFieldValues.Date(item.Fields, "System.CreatedDate"), WorkItemFieldValues.Identity(item.Fields, "System.AssignedTo"),
+                Tags(Text(item, "System.Tags")), WorkItemFieldValues.Date(item.Fields, "Microsoft.VSTS.Common.ClosedDate"));
         }
-        return Compose(tests, bugs, linkedBugs);
+        return (Compose(tests, bugs, linkedBugs), [.. knownIds.Select(id => ToBug(bugs[id], false, false))]);
     }
+
+    // System.Tags holds the tags separated by semicolons.
+    private static string[] Tags(string? text) =>
+        text is null ? [] : [.. text.Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Distinct(StringComparer.OrdinalIgnoreCase)];
 
     // Open unless the category is Completed or Removed; without a category, unless the state has a default closed name.
     private static bool? IsOpen(string? state, string? category) => state is null ? null
@@ -139,17 +155,20 @@ internal sealed class TestBugResolver
         {
             SortedSet<int> ids = [.. test.Associated, .. test.Linked.Where(linkedBugs.Contains)];
             // IsOpen is false only for a bug that was read and is closed; null means it could not be read.
-            result.Add(Array.AsReadOnly(ids.Where(bugs.ContainsKey).Select(id => bugs[id]).Where(static bug => bug.IsOpen != false).Select(bug => new AdoTestBug
-            {
-                Id = bug.Id, Title = bug.Title, State = bug.State, WorkItemType = bug.Type, TeamProject = bug.TeamProject,
-                StateCategory = bug.Category, IsOpen = bug.IsOpen, IsResolved = bug.IsResolved,
-                CreatedDate = bug.CreatedDate, AssignedTo = bug.AssignedTo,
-                IsAssociatedWithResult = test.Associated.Contains(bug.Id), IsLinkedToTestCase = test.Linked.Contains(bug.Id),
-                WebUrl = AdoWebLinks.WorkItem(connection.CollectionUri, bug.Project, bug.Id),
-            }).ToArray()));
+            result.Add(Array.AsReadOnly(ids.Where(bugs.ContainsKey).Select(id => bugs[id]).Where(static bug => bug.IsOpen != false)
+                .Select(bug => ToBug(bug, test.Associated.Contains(bug.Id), test.Linked.Contains(bug.Id))).ToArray()));
         }
         return result.AsReadOnly();
     }
+
+    private AdoTestBug ToBug(BugData bug, bool associated, bool linked) => new()
+    {
+        Id = bug.Id, Title = bug.Title, State = bug.State, WorkItemType = bug.Type, TeamProject = bug.TeamProject,
+        StateCategory = bug.Category, IsOpen = bug.IsOpen, IsResolved = bug.IsResolved,
+        CreatedDate = bug.CreatedDate, AssignedTo = bug.AssignedTo, Tags = bug.Tags ?? [], ClosedDate = bug.ClosedDate,
+        IsAssociatedWithResult = associated, IsLinkedToTestCase = linked,
+        WebUrl = AdoWebLinks.WorkItem(connection.CollectionUri, bug.Project, bug.Id),
+    };
 
     // The batch reader rejects duplicate and unrequested IDs, so the result is keyed safely.
     private async Task<Dictionary<int, WorkItemDto>> ReadAsync(int[] ids, CultureInfo culture, CancellationToken cancellationToken) =>
@@ -211,7 +230,8 @@ internal sealed class TestBugResolver
 
     // Project is used for requests and links; TeamProject is what a resolved bug reported, if usable.
     private sealed record BugData(int Id, string? Title, string? State, string? Type, string Project, string? TeamProject, string? Category,
-        bool? IsOpen, bool IsResolved, DateTimeOffset? CreatedDate = null, AdoIdentityRef? AssignedTo = null)
+        bool? IsOpen, bool IsResolved, DateTimeOffset? CreatedDate = null, AdoIdentityRef? AssignedTo = null, IReadOnlyList<string>? Tags = null,
+        DateTimeOffset? ClosedDate = null)
     {
         internal static BugData Unresolved(int id, string project) => new(id, null, null, null, project, null, null, null, false);
     }

@@ -82,12 +82,20 @@ internal static class AttemptGrouper
         return end > start ? automatedName[start..end] : null;
     }
 
-    // The separator that ends the qualifier, or -1. White space before it means free text (a
-    // display name), where a dot or a plus is punctuation, not a namespace or nested-type separator.
+    // The separator that ends the qualifier, or -1. White space before it means free text (a display
+    // name), where a dot or a plus is punctuation, not a namespace or nested-type separator; so does
+    // a part on either side of it that starts with a digit, as no namespace, type or method does:
+    // 1.2 Login works and v1.2 Login works are one name, not a test named 2 Login works.
     private static int QualifierEnd(string name)
     {
         int separator = LastSeparator(name, Arguments(name));
-        return separator >= 0 && name.AsSpan(0, separator).ContainsAny(' ', '\t', '\n') ? -1 : separator;
+        if (separator < 0) return -1;
+        ReadOnlySpan<char> qualifier = name.AsSpan(0, separator);
+        if (qualifier.ContainsAny(' ', '\t', '\n')) return -1;
+        if (separator + 1 < name.Length && char.IsDigit(name[separator + 1])) return -1;
+        for (int index = 0; index < qualifier.Length; index++)
+            if (char.IsDigit(qualifier[index]) && (index == 0 || qualifier[index - 1] is '.' or '+')) return -1;
+        return separator;
     }
 
     private static int Arguments(string name) => name.IndexOf('(', StringComparison.Ordinal) is int open and >= 0 ? open : name.Length;

@@ -69,6 +69,16 @@ function Get-AdoProbeJson {
     return (Invoke-AdoProbeRequest -Uri $Uri -Method $Method).Content | ConvertFrom-Json
 }
 
+# One work item batch, as the bug read of the module sends it: the answer stays in memory.
+function Invoke-AdoProbeBatch {
+    param([Parameter(Mandatory = $true)][string] $Body)
+    $response = Invoke-WebRequest -Uri ($connection.CollectionUri.AbsoluteUri.TrimEnd('/') + '/_apis/wit/workitemsbatch?api-version=6.0') `
+        -Method Post -Body $Body -ContentType 'application/json' -UseDefaultCredentials -SkipHttpErrorCheck -MaximumRedirection 0 `
+        -Headers @{ 'Accept-Language' = $PSUICulture; Accept = 'application/json' } -TimeoutSec $connection.RequestTimeoutSeconds
+    if ([int] $response.StatusCode -ne 200) { throw 'HTTP_STATUS_DIFFERS' }
+    return $response.Content | ConvertFrom-Json
+}
+
 # The test runs of a build: one page of up to 100, enough for a probe.
 function Get-AdoProbeRun {
     param([Parameter(Mandatory = $true)][int] $BuildId)
@@ -86,15 +96,20 @@ function Test-AdoProbeFailed {
     return ([string] (Get-AdoLivePropertyValue $Result 'outcome')) -in @('Failed', 'Error', 'Timeout', 'Aborted')
 }
 
-$items = @('V-28', 'V-34', 'V-35', 'V-36', 'V-39')
+$items = @('V-28', 'V-34', 'V-35', 'V-36', 'V-39', 'V-44', 'V-45')
 $buildId = 0
 $rerunId = 0
+$openItemId = 0
+$closedItemId = 0
 if ([string]::IsNullOrWhiteSpace($env:ADOTOOLKIT_LIVE_PROFILE)) {
     foreach ($item in $items) { Write-AdoProbeResult "INCONCLUSIVE $item PROFILE_REQUIRED" }
     exit 2
 }
 $hasBuild = [int]::TryParse($env:ADOTOOLKIT_LIVE_TEST_BUILD_ID, [ref] $buildId) -and $buildId -gt 0
 $hasRerun = [int]::TryParse($env:ADOTOOLKIT_LIVE_RERUN_BUILD_ID, [ref] $rerunId) -and $rerunId -gt 0
+# V-45: an open work item with a tag and a closed one, of any type and project.
+$hasWorkItems = [int]::TryParse($env:ADOTOOLKIT_LIVE_OPEN_WORK_ITEM_ID, [ref] $openItemId) -and $openItemId -gt 0 -and
+    [int]::TryParse($env:ADOTOOLKIT_LIVE_CLOSED_WORK_ITEM_ID, [ref] $closedItemId) -and $closedItemId -gt 0 -and $openItemId -ne $closedItemId
 $details = [uri]::EscapeDataString('Iterations,WorkItems,SubResults')
 
 try {
@@ -108,7 +123,14 @@ try {
     }
     $collectionBase = $connection.CollectionUri.AbsoluteUri.TrimEnd('/')
     $projectBase = $collectionBase + '/' + [uri]::EscapeDataString($connection.DefaultProject)
-    $runs = if ($hasBuild) { @(Get-AdoProbeRun -BuildId $buildId) } else { @() }
+    # The test runs of the build, which V-34, V-35, V-39 and V-44 read. A read that fails fails those
+    # four, and leaves the other probes to their own verdicts.
+    $runs = @()
+    $runsRead = $true
+    if ($hasBuild) {
+        try { $runs = @(Get-AdoProbeRun -BuildId $buildId) }
+        catch { $runsRead = $false }
+    }
 
     # V-28: the resource locations of the test area, matched against the allowlist.
     try {
@@ -126,6 +148,7 @@ try {
     # V-34: one listing page with details from a run with failures, then the result read alone for
     # up to five of its failed results.
     try {
+        if (-not $runsRead) { throw 'RUNS_UNREADABLE' }
         $run = Select-AdoLiveFailingRun -Run $runs
         if (-not $hasBuild) { Write-AdoProbeResult 'INCONCLUSIVE V-34 TEST_BUILD_REQUIRED' }
         elseif ($null -eq $run) { Write-AdoProbeResult 'INCONCLUSIVE V-34 NO_RUNS_FOR_BUILD' }
@@ -156,6 +179,7 @@ try {
     # run with failures, then the result read alone for up to five of its failed results: whether
     # the listing carries the start of each error message.
     try {
+        if (-not $runsRead) { throw 'RUNS_UNREADABLE' }
         $run = Select-AdoLiveFailingRun -Run $runs
         if (-not $hasBuild) { Write-AdoProbeResult 'INCONCLUSIVE V-39 TEST_BUILD_REQUIRED' }
         elseif ($null -eq $run) { Write-AdoProbeResult 'INCONCLUSIVE V-39 NO_RUNS_FOR_BUILD' }
@@ -187,8 +211,44 @@ try {
     }
     catch { Write-AdoProbeResult 'FAIL V-39 CHECK_FAILED' }
 
+    # V-44: the same listing, whether it carries each failed result's trace with the first frame of
+    # the test's own code that the result read alone shows, for up to five failed results. The
+    # history of the report keeps only those frames, which tell apart an error thrown at two places.
+    try {
+        if (-not $runsRead) { throw 'RUNS_UNREADABLE' }
+        $run = Select-AdoLiveFailingRun -Run $runs
+        if (-not $hasBuild) { Write-AdoProbeResult 'INCONCLUSIVE V-44 TEST_BUILD_REQUIRED' }
+        elseif ($null -eq $run) { Write-AdoProbeResult 'INCONCLUSIVE V-44 NO_RUNS_FOR_BUILD' }
+        else {
+            $base = Get-AdoProbeResultBase -Run $run
+            $listed = @((Get-AdoProbeJson -Uri ($base + '?api-version=6.0&detailsToInclude=None&%24top=1000')).value)
+            $failed = @($listed | Where-Object { Test-AdoProbeFailed $_ })
+            $counts = [ordered]@{ LISTED = $listed.Count; FAILED = $failed.Count
+                WITH_TRACE = @($failed | Where-Object { ([string] (Get-AdoLivePropertyValue $_ 'stackTrace')).Length -gt 0 }).Count
+                COMPARED = 0; AGREE = 0; NO_OWN_FRAME = 0; TRACE_NOT_LISTED = 0 }
+            foreach ($result in @($failed | Select-Object -First 5)) {
+                $detail = Get-AdoProbeJson -Uri ($base + '/' + ([int] $result.id).ToString([cultureinfo]::InvariantCulture) + '?api-version=6.0&detailsToInclude=' + $details)
+                $agreement = Get-AdoLiveListedTraceAgreement -Listed $result -Detail $detail
+                if (-not $agreement.HasTrace) { continue }
+                # A trace that the read has and the listing left out contradicts V-44, own frame or not.
+                if (-not $agreement.ListedHasTrace) { $counts.TRACE_NOT_LISTED++ }
+                if (-not $agreement.HasOwnFrame) { $counts.NO_OWN_FRAME++; continue }
+                $counts.COMPARED++
+                if ($agreement.Agree) { $counts.AGREE++ }
+            }
+            $note = Format-AdoLiveCounts $counts
+            if ($failed.Count -eq 0) { Write-AdoProbeResult "INCONCLUSIVE V-44 NO_FAILED_RESULT_LISTED $note" }
+            elseif ($counts.TRACE_NOT_LISTED -gt 0) { Write-AdoProbeResult "FAIL V-44 NO_TRACE_LISTED $note" }
+            elseif ($counts.COMPARED -eq 0) { Write-AdoProbeResult "INCONCLUSIVE V-44 NO_TRACE_TO_COMPARE $note" }
+            elseif ($counts.AGREE -lt $counts.COMPARED) { Write-AdoProbeResult "FAIL V-44 LISTED_FRAMES_DIFFER $note" }
+            else { Write-AdoProbeResult "PASS V-44 LISTED_FRAMES_AGREE $note" }
+        }
+    }
+    catch { Write-AdoProbeResult 'FAIL V-44 CHECK_FAILED' }
+
     # V-35: one result page asked for with gzip, read as it came over the wire.
     try {
+        if (-not $runsRead) { throw 'RUNS_UNREADABLE' }
         $run = Select-AdoLiveFailingRun -Run $runs
         if (-not $hasBuild) { Write-AdoProbeResult 'INCONCLUSIVE V-35 TEST_BUILD_REQUIRED' }
         elseif ($null -eq $run) { Write-AdoProbeResult 'INCONCLUSIVE V-35 NO_RUNS_FOR_BUILD' }
@@ -240,6 +300,43 @@ try {
         }
     }
     catch { Write-AdoProbeResult 'FAIL V-36 CHECK_FAILED' }
+
+    # V-45: one work item batch for the open and the closed work item, with the field list of the
+    # bug read from 0.13.0, as the known issues of the configuration are read: both come back by ID,
+    # the open one with System.Tags and the closed one with Microsoft.VSTS.Common.ClosedDate. One of
+    # them must be of another type than Bug or of another project than the profile's.
+    try {
+        if (-not $hasWorkItems) { Write-AdoProbeResult 'INCONCLUSIVE V-45 OPEN_AND_CLOSED_WORK_ITEMS_REQUIRED' }
+        else {
+            $fields = @('System.Id', 'System.Title', 'System.State', 'System.WorkItemType', 'System.TeamProject', 'System.CreatedDate',
+                'System.AssignedTo', 'System.Tags', 'Microsoft.VSTS.Common.ClosedDate')
+            $ids = $openItemId.ToString([cultureinfo]::InvariantCulture) + ',' + $closedItemId.ToString([cultureinfo]::InvariantCulture)
+            $body = '{"ids":[' + $ids + '],"fields":[' + ((@($fields | ForEach-Object { '"' + $_ + '"' })) -join ',') + '],"errorPolicy":"omit"}'
+            $returned = @(@((Invoke-AdoProbeBatch -Body $body).value) | Where-Object { $null -ne $_ })
+            $evidence = Get-AdoLiveWorkItemFieldEvidence -Item $returned -OpenId $openItemId -ClosedId $closedItemId -Project $connection.DefaultProject
+            $counts = $evidence.Counts
+            # A batch leaves out a field without a value: the same work items read with all their
+            # fields tell a field that the field list did not bring from one that is not set, such as
+            # the closing date of a process without that rule.
+            if ($evidence.OpenReturned -and $evidence.ClosedReturned -and (-not $evidence.Tags -or -not $evidence.ClosedDate)) {
+                $all = @(@((Invoke-AdoProbeBatch -Body ('{"ids":[' + $ids + '],"errorPolicy":"omit"}')).value) | Where-Object { $null -ne $_ })
+                $whole = Get-AdoLiveWorkItemFieldEvidence -Item $all -OpenId $openItemId -ClosedId $closedItemId -Project $connection.DefaultProject
+                $counts.SET_TAGS = $whole.Counts.TAGS
+                $counts.SET_CLOSED_DATE = $whole.Counts.CLOSED_DATE
+            }
+            $note = Format-AdoLiveCounts $counts
+            if (-not $evidence.OpenReturned -or -not $evidence.ClosedReturned) { Write-AdoProbeResult "FAIL V-45 WORK_ITEM_NOT_RETURNED $note" }
+            elseif (-not $evidence.Tags -and $whole.Tags) { Write-AdoProbeResult "FAIL V-45 TAGS_ABSENT $note" }
+            elseif (-not $evidence.ClosedDate -and $whole.ClosedDate) { Write-AdoProbeResult "FAIL V-45 CLOSED_DATE_ABSENT $note" }
+            elseif (-not $evidence.Tags) { Write-AdoProbeResult "INCONCLUSIVE V-45 TAGS_NOT_SET $note" }
+            elseif (-not $evidence.ClosedDate) { Write-AdoProbeResult "INCONCLUSIVE V-45 CLOSED_DATE_NOT_SET $note" }
+            elseif ($evidence.Counts.OTHER_TYPE -eq 0 -and $evidence.Counts.OTHER_PROJECT -eq 0) {
+                Write-AdoProbeResult "INCONCLUSIVE V-45 OTHER_TYPE_OR_PROJECT_REQUIRED $note"
+            }
+            else { Write-AdoProbeResult "PASS V-45 FIELDS_RETURNED $note" }
+        }
+    }
+    catch { Write-AdoProbeResult 'FAIL V-45 CHECK_FAILED' }
 
     if (@($printed | Where-Object { $_.StartsWith('FAIL ', [StringComparison]::Ordinal) }).Count -gt 0) { exit 1 }
     if (@($printed | Where-Object { $_.StartsWith('INCONCLUSIVE ', [StringComparison]::Ordinal) }).Count -gt 0) { exit 2 }

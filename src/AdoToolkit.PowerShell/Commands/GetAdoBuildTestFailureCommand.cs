@@ -76,6 +76,7 @@ public sealed class GetAdoBuildTestFailureCommand : AdoCmdletBase, IDisposable
             MaximumHistoryRequests = options.MaximumHistoryRequests,
             MaximumConcurrentRequests = options.MaximumConcurrentRequests,
             SkipAttachments = SkipAttachments,
+            KnownIssues = configuration.Reporting.KnownIssues,
         };
         CultureInfo culture = MessageCulture;
         // ByDefinition selects the latest completed build, as Get-AdoBuild -Latest does.

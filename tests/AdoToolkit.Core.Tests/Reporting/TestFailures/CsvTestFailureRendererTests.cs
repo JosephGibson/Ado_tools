@@ -11,7 +11,7 @@ namespace AdoToolkit.Core.Tests.Reporting.TestFailures;
 public sealed class CsvTestFailureRendererTests
 {
     private const string Header = "Build,Ordinal,Test,Title,Classification,Attempts,Latest error,Owner,Priority,"
-        + "Test case ID,Test case state,Open bugs,Bug IDs,Bug states,New,Since,Primary error,Error kind,Error rule,Distinct errors";
+        + "Test case ID,Test case state,Open bugs,Bug IDs,Bug states,New,Since,Primary error,Error kind,Error rule,Distinct errors,Error signature,Known issues,Error trend";
     private const string Refused = "System.Net.Sockets.SocketException: No connection could be made because the target machine actively refused it.";
     private static readonly Uri Collection = new("https://ado.example.test/tfs/Collection/");
     private const string Project = "Synthetic Web";
@@ -23,7 +23,7 @@ public sealed class CsvTestFailureRendererTests
     {
         Assert.Equal(["Build", "Ordinal", "Test", "Title", "Classification", "Attempts", "Latest error", "Owner", "Priority",
             "Test case ID", "Test case state", "Open bugs", "Bug IDs", "Bug states", "New", "Since",
-            "Primary error", "Error kind", "Error rule", "Distinct errors"], CsvTestFailureRenderer.Columns);
+            "Primary error", "Error kind", "Error rule", "Distinct errors", "Error signature", "Known issues", "Error trend"], CsvTestFailureRenderer.Columns);
         Assert.Equal(Header, string.Join(",", CsvTestFailureRenderer.Columns));
     }
 
@@ -41,11 +41,30 @@ public sealed class CsvTestFailureRendererTests
             rules: [new ErrorRuleOptions { Name = "=Home page", Patterns = ["Home page did not load*"] }])));
         // The latest error is the generic one; the primary error is the one of the most attempts.
         Assert.Equal(Refused, rows[1][6]);
-        Assert.Equal(["Expected 1, actual 3\nat line 3", "Specific", "", "2"], rows[1][16..]);
-        Assert.Equal([Refused, "Generic", "ConnectionRefused", "1"], rows[2][16..]);
+        Assert.Equal(["Expected 1, actual 3\nat line 3", "Specific", "", "2"], rows[1][16..20]);
+        Assert.Equal([Refused, "Generic", "ConnectionRefused", "1"], rows[2][16..20]);
         // A configured name is text, so a formula trigger is neutralized.
-        Assert.Equal(["Home page did not load within 30 seconds", "Generic", "'=Home page", "1"], rows[3][16..]);
-        Assert.Equal(["", "", "", "0"], rows[4][16..]);
+        Assert.Equal(["Home page did not load within 30 seconds", "Generic", "'=Home page", "1"], rows[3][16..20]);
+        Assert.Equal(["", "", "", "0"], rows[4][16..20]);
+        // A test without an error message has no error to sign, name or follow.
+        Assert.Equal(["", "", ""], rows[4][20..]);
+    }
+
+    // The columns of the test's primary error over the builds: its signatures, as one list to copy;
+    // the work items that name it, which leave out the bugs that only track its test; and its trend.
+    // No cell can start a formula.
+    [Fact]
+    public void TriageColumnsSignTheErrorAndNameItsKnownIssuesAndTrend()
+    {
+        TestFailureReportModel model = TestFailureReportFixture.Model("triage");
+        List<string[]> rows = Cells(Render(model));
+        Assert.Equal(["AddItem", "Pay", "SignIn", "Upload", "Filter", "Quote"], rows[1..].Select(static row => row[2][(row[2].LastIndexOf('.') + 1)..]));
+        Assert.Equal([("", "New"), ("4211", "StillFailing"), ("4500", "StillFailing"), ("2002", "Unknown"), ("4300", "Flaky"), ("", "New")],
+            rows[1..].Select(static row => (row[21], row[22])));
+        for (int index = 0; index < model.Failures.Count; index++)
+            Assert.Equal(model.Errors.Profiles[index].Primary!.Class.Signatures, rows[index + 1][20].Split("; "));
+        Assert.All(rows[1..], static row => Assert.Matches("^e1-[0-9a-f]{16}$", row[20]));
+        Assert.All(rows[1..].SelectMany(static row => row[20..]), static cell => Assert.False(cell.Length > 0 && cell[0] is '=' or '+' or '-' or '@'));
     }
 
     [Fact]
@@ -82,7 +101,7 @@ public sealed class CsvTestFailureRendererTests
         TestFailureReportModel model = Model(Set(Failure("Synthetic.Checkout.Totals", error: error, title: "Totals, \"net\" of tax")));
         string expected = "﻿" + Header + "\r\n" + string.Join(",", "401", "1", "Synthetic.Checkout.Totals", "\"Totals, \"\"net\"\" of tax\"",
             "Failed", "1", "\"Assert.Equal() Failure\r\nExpected: 1, 2\nActual:   \"\"3\"\"\"", "", "", "", "", "0", "", "", "", "",
-            "\"Assert.Equal() Failure\r\nExpected: 1, 2\nActual:   \"\"3\"\"\"", "Specific", "", "1") + "\r\n";
+            "\"Assert.Equal() Failure\r\nExpected: 1, 2\nActual:   \"\"3\"\"\"", "Specific", "", "1", Assert.Single(model.Errors.Classes).Signature, "", "Unknown") + "\r\n";
         Assert.Equal(expected, Render(model));
         Assert.Equal(error, Cells(Render(model))[1][6]);
         Assert.Equal(error, Cells(Render(model))[1][16]);
@@ -304,7 +323,7 @@ public sealed class CsvTestFailureRendererTests
         }
         Assert.False(quoted);
         Assert.Empty(fields);
-        Assert.All(records, static record => Assert.Equal(20, record.Length));
+        Assert.All(records, static record => Assert.Equal(CsvTestFailureRenderer.Columns.Count, record.Length));
         return records;
     }
 

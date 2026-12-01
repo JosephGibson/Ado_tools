@@ -1,4 +1,5 @@
 using AdoToolkit.Core.Builds;
+using AdoToolkit.Core.Reporting.Errors;
 using AdoToolkit.Core.Reporting.TestFailures;
 using AdoToolkit.Core.TestRuns;
 
@@ -16,15 +17,27 @@ internal static class TestFailureReportFixture
     internal static readonly IReadOnlyList<ErrorRuleOptions> BilingualRules =
         [new ErrorRuleOptions { Name = "Test data reset", Patterns = ["*Test data reset failed*", "*réinitialisation des données de test a échoué*"] }];
 
+    // reporting.knownIssues of the triage variant: four entries of the set's collection, whose
+    // patterns name a still failing error, an error that comes and goes, a generic one and a fixed
+    // one, and one of another collection, which binds nothing although its pattern matches all.
+    internal static readonly IReadOnlyList<KnownIssueOptions> TriageKnownIssues =
+    [
+        new KnownIssueOptions { CollectionUri = Collection, WorkItem = 4211, Patterns = ["Payment gateway timed out*"] },
+        new KnownIssueOptions { CollectionUri = Collection, WorkItem = 4300, Patterns = ["Filter chip * not shown"] },
+        new KnownIssueOptions { CollectionUri = Collection, WorkItem = 4500, Patterns = ["*login.example.test*"] },
+        new KnownIssueOptions { CollectionUri = Collection, WorkItem = 4600, Patterns = ["Expected total * but was *"] },
+        new KnownIssueOptions { CollectionUri = new Uri("https://ado.example.test/tfs/Collection%20B"), WorkItem = 4211, Patterns = ["*"] },
+    ];
+
     // Reviewed reports show every failure; the default flaky exclusion has its own tests.
-    internal static TestFailureReportOptions Options(string culture, IReadOnlyList<ErrorRuleOptions>? rules = null) => new()
+    internal static TestFailureReportOptions Options(string culture, IReadOnlyList<ErrorRuleOptions>? rules = null, IReadOnlyList<KnownIssueOptions>? knownIssues = null) => new()
     {
         Culture = culture, SessionCulture = CultureInfo.GetCultureInfo("en-US"), GeneratedAt = Clock, ToolkitVersion = "5.3.0-test", IncludeFlaky = true,
-        ErrorRules = rules ?? [],
+        ErrorRules = rules ?? [], KnownIssues = knownIssues ?? [],
     };
 
     internal static TestFailureReportModel Model(string variant = "failed", string culture = "en-US") =>
-        TestFailureReportModelBuilder.Build(Set(variant), Options(culture, variant == "bilingual" ? BilingualRules : null));
+        TestFailureReportModelBuilder.Build(Set(variant), Options(culture, variant == "bilingual" ? BilingualRules : null, variant == "triage" ? TriageKnownIssues : null));
 
     internal static string Render(string variant = "failed", string culture = "en-US") => Render(Model(variant, culture));
 
@@ -41,6 +54,7 @@ internal static class TestFailureReportFixture
         if (variant == "large") return LargeSet();
         if (variant == "bilingual") return BilingualSet();
         if (variant == "playwright") return PlaywrightSet();
+        if (variant == "triage") return TriageSet();
         bool hostile = variant == "hostile";
         bool partial = variant == "partial";
         bool flaky = variant == "flaky";
@@ -477,6 +491,82 @@ internal static class TestFailureReportFixture
             FailedCount = failures.Count(static failure => failure.Classification == AdoTestFailureClassification.Failed),
             FlakyCount = failures.Count(static failure => failure.Classification == AdoTestFailureClassification.Flaky),
             Status = AdoTestFailureStatus.Complete, RetrievedAt = clock.AddMinutes(-1), CollectionUri = Collection,
+        };
+    }
+
+    // Six builds of one definition, 436 to 441, the second unreadable. This build's errors: a still
+    // failing one that the map names, a new one that its test's bug tracks, one that comes and goes,
+    // whose work item was closed before this build, one whose earlier builds are unknown and which a
+    // bug's tag names, a generic one whose work item was closed after the build was queued, and a new
+    // one that nothing names. Then the errors of earlier builds that this build is without: a fixed
+    // one whose work item the set did not read, one that came and went, and a default message that
+    // no listed frame tells apart, listed by its text.
+    private static AdoBuildTestFailureSet TriageSet()
+    {
+        const int Current = 441;
+        DateTimeOffset queued = Clock.AddMinutes(-20);
+        static string Number(int build) => "20260916." + (build - 435).ToString(CultureInfo.InvariantCulture);
+        // One code per earlier build, 436 to 440: P the error, A passed, N not run, U not read.
+        static AdoTestHistoryEntry[] History(string codes, string message, AdoTestHistoryOutcome now) =>
+        [
+            .. codes.Select((code, index) => new AdoTestHistoryEntry
+            {
+                BuildId = 436 + index, BuildNumber = Number(436 + index), WebUrl = Untrusted,
+                Outcome = code switch { 'P' => AdoTestHistoryOutcome.Failed, 'A' => AdoTestHistoryOutcome.Passed, 'N' => AdoTestHistoryOutcome.NotRun, _ => AdoTestHistoryOutcome.Unavailable },
+                ErrorMessages = code == 'P' ? [message] : [], ErrorMessageKeys = code == 'P' ? [""] : [],
+            }),
+            new AdoTestHistoryEntry { BuildId = Current, BuildNumber = Number(Current), Outcome = now, IsCurrent = true, WebUrl = Untrusted },
+        ];
+        static AdoTestFailure Test(int ordinal, string name, string message, string codes, params AdoTestBug[] bugs) => new()
+        {
+            Ordinal = ordinal, Classification = AdoTestFailureClassification.Failed, TestName = "Synthetic.Shop." + name, ShortName = name[(name.LastIndexOf('.') + 1)..],
+            Storage = "Synthetic.Shop.Tests.dll", CollectionUri = Collection, Bugs = bugs,
+            Attempts = [new AdoTestAttempt
+            {
+                Number = 1, Source = AdoTestAttemptSource.Single, RunId = 241, ResultId = 10 + ordinal, Outcome = "Failed", OutcomeClass = AdoTestOutcomeClass.Failure,
+                StartedDate = Clock.AddMinutes(-15), CompletedDate = Clock.AddMinutes(-14), Duration = TimeSpan.FromSeconds(3), ComputerName = "SYNTHETIC-AGENT",
+                ErrorMessage = message, StackTrace = @"   at Synthetic.Shop." + name + @"() in C:\agent\_work\6\s\Tests.cs:line " + (10 * ordinal).ToString(CultureInfo.InvariantCulture),
+            }],
+            History = History(codes, message, AdoTestHistoryOutcome.Failed),
+        };
+        static AdoTestBug Item(int id, string title, string state, bool open, DateTimeOffset? closed = null, string type = "Bug", params string[] tags) => new()
+        {
+            Id = id, Title = title, State = state, WorkItemType = type, TeamProject = Project, StateCategory = open ? "InProgress" : "Completed", IsOpen = open,
+            IsResolved = true, ClosedDate = closed, Tags = tags, IsAssociatedWithResult = open, WebUrl = Untrusted,
+        };
+        static HistoryTest Earlier(string name, string message, string codes) =>
+            new() { Name = "Synthetic.Shop." + name, Storage = "Synthetic.Shop.Tests.dll", History = History(codes, message, AdoTestHistoryOutcome.Passed) };
+        const string Upload = "Avatar upload refused: file too large";
+        // The signature that a bug's tag holds, as the report shows it.
+        string signature = Assert.Single(ErrorClassifier.Classify([Test(1, "ProfileTests.Upload", Upload, "NUNNN")], PipelineGrouping.None, BuiltInErrorRules.All).Classes).Signature;
+        AdoTestFailure[] failures =
+        [
+            Test(1, "CheckoutTests.Pay", "Payment gateway timed out after 30 seconds", "AUPPP"),
+            Test(2, "CartTests.AddItem", "Cart count was 0 after adding an item", "AUAAA", Item(2001, "Cart count stays at 0", "Active", true)),
+            Test(3, "SearchTests.Filter", "Filter chip 'Red' not shown", "PUAPA"),
+            Test(4, "ProfileTests.Upload", Upload, "NUNNN", Item(2002, "Large avatars are refused", "Active", true, tags: ["profile", signature])),
+            Test(5, "LoginTests.SignIn", "System.Net.Sockets.SocketException: No connection could be made because the target machine actively refused it. (login.example.test:443)", "AUAPP"),
+            Test(6, "ShippingTests.Quote", "Shipping quote missing for zone 4", "AUAAA"),
+        ];
+        AdoBuildTestSummary Summary(int build, int failed) => new()
+        {
+            BuildId = build, BuildNumber = Number(build), IsCurrent = build == Current, IsAvailable = build != 437, Passed = build == 437 ? 0 : 40 - failed,
+            Failed = build == 437 ? 0 : failed, SourceBranch = "refs/heads/main", FinishTime = Clock.AddDays(build - Current), Result = "failed", WebUrl = Untrusted,
+        };
+        AdoBuildTestSummary summary = Summary(Current, 6);
+        return new AdoBuildTestFailureSet
+        {
+            Build = new AdoBuild { Id = Current, BuildNumber = Number(Current), Definition = new AdoBuildDefinitionRef { Id = 16, Name = "Synthetic shop tests" },
+                SourceBranch = "refs/heads/main", Result = "failed", QueueTime = queued, FinishTime = Clock.AddMinutes(-5), TeamProject = Project, CollectionUri = Collection,
+                WebUrl = Untrusted },
+            Runs = [new AdoTestRun { Id = 241, Name = "Synthetic shop tests", BuildId = Current, State = "Completed", StartedDate = Clock.AddMinutes(-15), TotalTests = 40,
+                PassedTests = 34, TeamProject = Project, CollectionUri = Collection }],
+            Summary = summary, History = [Summary(436, 2), Summary(437, 0), Summary(438, 1), Summary(439, 5), Summary(440, 4), summary],
+            Failures = failures, FailedCount = failures.Length, Status = AdoTestFailureStatus.Complete, RetrievedAt = Clock.AddMinutes(-1), CollectionUri = Collection,
+            KnownIssues = [Item(4211, "Payment gateway outage", "Active", true), Item(4300, "Colour filter chips missing", "Closed", false, queued.AddDays(-3)),
+                Item(4500, "Login service down on the agents", "Closed", false, queued.AddHours(1), "Task")],
+            HistoryTests = [Earlier("InvoiceTests.Print", "Invoice footer missing", "PUAPA"), Earlier("OrderTests.Totals", "Expected total 19,99 but was 0", "AUAPP"),
+                Earlier("ReportTests.Export", "System.NullReferenceException: Object reference not set to an instance of an object.", "AUAAP")],
         };
     }
 

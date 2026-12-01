@@ -10,7 +10,7 @@ namespace AdoToolkit.Core.Reporting.Errors;
 // 1.41.2 and 1.63.0 (the string literals of its assembly and its driver, and the client source at
 // those tags). NUnit, xUnit, Selenium and Playwright write English only. Patterns run on folded lines
 // (FoldedText): lower case, no accents, one space for a run of spaces.
-internal static class ErrorTemplates
+internal static partial class ErrorTemplates
 {
     private const RegexOptions Options = RegexOptions.CultureInvariant | RegexOptions.NonBacktracking;
     // Lines after the head that a multi-line template reads.
@@ -44,23 +44,173 @@ internal static class ErrorTemplates
             ?? Wait(lines, start) ?? PlaywrightTimeout(lines, start);
     }
 
-    // MSTest adapter failures around a test (Resource UTA_*): initialization, cleanup and timeout,
-    // identical in the three versions except where a second form is listed.
+    // A setup or cleanup that failed around a test, in MSTest 2.2.10, 3.11.1 and 4.4.1 (Resource
+    // UTA_InitMethodThrows, UTA_ClassInitMethodThrows, UTA_AssemblyInitMethodThrows,
+    // UTA_CleanupMethodThrows, UTA_ClassCleanupMethodWasUnsuccesful and
+    // UTA_AssemblyCleanupMethodWasUnsuccesful, and their fr resources, the same in the three versions
+    // but for the type that 2.2.10's cleanup writes before its message), and in NUnit: 4.6.1 writes
+    // "SetUp : " before the error, 3.14.0 and 4.6.1 "TearDown : " and "OneTimeSetUp: ", and 3.14.0
+    // marks no setup failure. The error is the text it wraps, and the method that failed is a value.
+    // MSTest closes its text with one period, or with "Aborting test execution." after an assembly's
+    // initialization; a cleanup's text goes on with its stack trace.
+    private enum WrapperEnd { None, Period, Aborting, StackTrace }
+
+    private static readonly (Regex Head, ErrorLanguage? Language, WrapperEnd End, string Tail)[] SetupWrappers =
+    [
+        (new(@"^initialization method (?<method>.+?) threw exception\. (?<rest>.*)$", Options), ErrorLanguage.English, WrapperEnd.Period, ""),
+        (new(@"^la methode initialization (?<method>.+?) a leve une exception\. (?<rest>.*)$", Options), ErrorLanguage.French, WrapperEnd.Period, ""),
+        (new(@"^class initialization method (?<method>.+?) threw exception\. (?<rest>.*)$", Options), ErrorLanguage.English, WrapperEnd.Period, ""),
+        (new(@"^la methode de classe initialization (?<method>.+?) a leve une exception\. (?<rest>.*)$", Options), ErrorLanguage.French, WrapperEnd.Period, ""),
+        (new(@"^assembly initialization method (?<method>.+?) threw exception\. (?<rest>.*)$", Options), ErrorLanguage.English, WrapperEnd.Aborting,
+            ". aborting test execution."),
+        (new(@"^la methode d'assembly initialization (?<method>.+?) a leve une exception\. (?<rest>.*)$", Options), ErrorLanguage.French, WrapperEnd.Aborting,
+            ". abandon de l'execution de tests."),
+        (new(@"^testcleanup method (?<method>.+?) threw exception\. (?<rest>.*)$", Options), ErrorLanguage.English, WrapperEnd.Period, ""),
+        (new(@"^la methode testcleanup (?<method>.+?) a leve une exception\. (?<rest>.*)$", Options), ErrorLanguage.French, WrapperEnd.Period, ""),
+        (new(@"^class cleanup method (?<method>.+?) failed\. error message: (?<rest>.*)$", Options), ErrorLanguage.English, WrapperEnd.StackTrace, ". stack trace:"),
+        (new(@"^la methode de classe cleanup (?<method>.+?) a echoue\. message d'erreur : (?<rest>.*)$", Options), ErrorLanguage.French, WrapperEnd.StackTrace,
+            ". trace de la pile :"),
+        (new(@"^assembly cleanup method (?<method>.+?) failed\. error message: (?<rest>.*)$", Options), ErrorLanguage.English, WrapperEnd.StackTrace, ". stacktrace:"),
+        (new(@"^la methode cleanup d'assembly (?<method>.+?) a echoue\. message d'erreur : (?<rest>.*)$", Options), ErrorLanguage.French, WrapperEnd.StackTrace,
+            ". stacktrace :"),
+        (new(@"^(?:setup :|teardown :|onetimesetup:) (?<rest>.*)$", Options), null, WrapperEnd.None, ""),
+    ];
+
+    // The slot of the method that a setup or cleanup wrapper names: a value, apart from every slot
+    // that a template or a tokenized line numbers.
+    internal const int WrapperSlot = 100;
+
+    // What a message wraps around its error: MSTest's "Test method … threw exception:" line, or a
+    // setup or cleanup wrapper. Lines are the error's lines and Start its key line; Context is the
+    // wrapping text, as sent, which shows after the error; Language is that of MSTest's wrapper.
+    // whole says that the lines are the whole message, so that its last line is MSTest's.
+    // Outer is the key line before any container was read through, which a rule is tried on too.
+    internal sealed record Reading(ErrorLines Lines, int Start, ErrorLanguage? Language, IReadOnlyList<ErrorPart> Context, string? Outer = null);
+
+    internal static Reading Read(ErrorLines lines, bool whole)
+    {
+        ArgumentNullException.ThrowIfNull(lines);
+        Reading reading = Wrapper(lines) is { } language ? new Reading(lines, 1, language, []) : SetupWrapper(lines, whole) ?? new Reading(lines, lines.KeyIndex, null, []);
+        string outer = reading.Lines.Lines[reading.Start];
+        // A container's first error, and that error's when it is one too.
+        for (int depth = 0; depth < MaximumContainers && Contained(reading) is { } contained; depth++) reading = contained;
+        return reading with { Outer = outer };
+    }
+
+    // Errors whose text says only that they hold others: the default texts of AggregateException and
+    // TargetInvocationException (CoreLib of .NET 10.0.11 and mscorlib of .NET Framework 4.8,
+    // AggregateException_ctor_DefaultMessage and Arg_TargetInvocationException), HttpRequestException's
+    // net_http_client_execution_error (System.Net.Http of both), and xunit.v3.assert 4.0.1's
+    // Assert.Multiple failure. Their first error is the one that a reader looks for: the first inner
+    // exception, inside the line after " ---> " or on the first line that an inner mark opens within
+    // reach. NUnit 3.14.0 and 4.6.1 list the failures of Assert.Multiple as entries "1) ", "2) ".
+    private static readonly string[] Containers =
+    [
+        "one or more errors occurred.", "exception has been thrown by the target of an invocation.", "an error occurred while sending the request.",
+        "assert.multiple() failure: multiple failures were encountered",
+    ];
+    private const string NUnitMultiple = "multiple failures or warnings in test:";
+    private static readonly Regex NUnitEntry = new(@"^[0-9]+\)(?: (?<text>.*))?$", Options);
+    private const int MaximumContainers = 4;
+    private const string InnerSeparator = " ---> ";
+
+    private static Reading? Contained(Reading reading)
+    {
+        ErrorLines lines = reading.Lines;
+        int start = reading.Start;
+        string sent = lines.Lines[start];
+        int prefix = ErrorText.Prefix(sent).Length;
+        int separator = sent.IndexOf(InnerSeparator, prefix, StringComparison.Ordinal);
+        if (separator > prefix && IsContainer(sent[prefix..separator]))
+        {
+            // The first inner exception, without those it holds, unless it is a container too.
+            int from = separator + InnerSeparator.Length, next = sent.IndexOf(InnerSeparator, from, StringComparison.Ordinal);
+            string first = next < 0 ? sent[from..] : sent[from..next];
+            if (next >= 0 && IsContainer(first[ErrorText.Prefix(first).Length..])) first = sent[from..];
+            return Inner(reading, [first.Trim(), .. lines.Lines.Skip(start + 1)], sent[..separator].TrimEnd());
+        }
+        if (FoldedText.Of(sent[prefix..]).Text == NUnitMultiple)
+        {
+            for (int index = start + 1; index < lines.Count && index <= start + MaximumFollowingLines; index++)
+            {
+                Match entry = NUnitEntry.Match(lines.Lines[index]);
+                if (!entry.Success) continue;
+                List<string> inner = [entry.Groups["text"].Value.Trim()];
+                for (int after = index + 1; after < lines.Count && !NUnitEntry.IsMatch(lines.Lines[after]); after++) inner.Add(lines.Lines[after]);
+                return Inner(reading, inner, sent);
+            }
+            return null;
+        }
+        if (!IsContainer(sent[prefix..])) return null;
+        for (int index = start + 1; index < lines.Count && index <= start + MaximumFollowingLines; index++)
+            if (ErrorText.InnerMark(lines.Lines[index]) is int mark and > 0) return Inner(reading, [lines.Lines[index][mark..], .. lines.Lines.Skip(index + 1)], sent);
+        return null;
+    }
+
+    private static bool IsContainer(string text) => Containers.Contains(FoldedText.Of(text).Text, StringComparer.Ordinal);
+
+    // The reading of a container's first error: its lines, and the container's text, which shows
+    // after the error and before what wraps the container.
+    private static Reading? Inner(Reading reading, List<string> lines, string container)
+    {
+        lines.RemoveAll(static line => line.Length == 0);
+        if (lines.Count == 0) return null;
+        ErrorLines inner = new(lines);
+        List<ErrorPart> context = [new ErrorPart(container, -1)];
+        if (reading.Context.Count > 0) context.AddRange([new ErrorPart(" · ", -1), .. reading.Context]);
+        return reading with { Lines = inner, Start = inner.KeyIndex, Context = context };
+    }
+
+    private static Reading? SetupWrapper(ErrorLines lines, bool whole)
+    {
+        FoldedText first = lines.Folded(0);
+        foreach ((Regex head, ErrorLanguage? language, WrapperEnd end, string tail) in SetupWrappers)
+        {
+            Match match = head.Match(first.Text);
+            if (!match.Success) continue;
+            Group rest = match.Groups["rest"], method = match.Groups["method"];
+            int restStart = first.OriginalStart(rest.Index);
+            List<string> wrapped = [lines.Lines[0][restStart..], .. lines.Lines.Skip(1)];
+            if (end == WrapperEnd.StackTrace)
+            {
+                // The error ends where its stack trace begins, on whichever line.
+                for (int index = 0; index < wrapped.Count; index++)
+                {
+                    FoldedText line = FoldedText.Of(wrapped[index]);
+                    int at = line.Text.IndexOf(tail, StringComparison.Ordinal);
+                    if (at < 0 || (at + tail.Length < line.Text.Length && line.Text[at + tail.Length] != ' ')) continue;
+                    wrapped[index] = wrapped[index][..line.OriginalStart(at)].TrimEnd();
+                    wrapped.RemoveRange(index + 1, wrapped.Count - index - 1);
+                    break;
+                }
+            }
+            else if (whole && end == WrapperEnd.Period && wrapped[^1].EndsWith('.')) wrapped[^1] = wrapped[^1][..^1].TrimEnd();
+            else if (whole && end == WrapperEnd.Aborting)
+            {
+                FoldedText last = FoldedText.Of(wrapped[^1]);
+                if (last.Text.EndsWith(tail, StringComparison.Ordinal)) wrapped[^1] = wrapped[^1][..last.OriginalStart(last.Text.Length - tail.Length)].TrimEnd();
+            }
+            wrapped.RemoveAll(static line => line.Length == 0);
+            if (wrapped.Count == 0) return null;
+            List<ErrorPart> context = [];
+            string sent = lines.Lines[0];
+            if (method.Success)
+            {
+                int methodStart = first.OriginalStart(method.Index), methodEnd = first.OriginalEnd(method.Index + method.Length);
+                context.Add(new ErrorPart(sent[..methodStart], -1));
+                context.Add(new ErrorPart(sent[methodStart..methodEnd], WrapperSlot));
+                context.Add(new ErrorPart(sent[methodEnd..restStart].TrimEnd(), -1));
+            }
+            else context.Add(new ErrorPart(sent[..restStart].TrimEnd(), -1));
+            ErrorLines inner = new(wrapped);
+            return new Reading(inner, inner.KeyIndex, language, context);
+        }
+        return null;
+    }
+
+    // MSTest adapter failures of a test that ran too long (Resource UTA_*).
     private static readonly (string Id, Regex English, Regex French, string[] Identity)[] AdapterForms =
     [
-        ("MsTestClassInitialize", new(@"^class initialization method (?<method>.+?) threw exception\. (?<type>[^ ]+?): (?<m>.*?)\.?$", Options),
-            new(@"^la methode de classe initialization (?<method>.+?) a leve une exception\. (?<type>[^ ]+?) ?: (?<m>.*?)\.?$", Options), ["method", "type", "m"]),
-        ("MsTestAssemblyInitialize", new(@"^assembly initialization method (?<method>.+?) threw exception\. (?<type>[^ ]+?): (?<m>.*?)\. aborting test execution\.$", Options),
-            new(@"^la methode d'assembly initialization (?<method>.+?) a leve une exception\. (?<type>[^ ]+?) ?: (?<m>.*?)\. abandon de l'execution de tests\.$", Options),
-            ["method", "type", "m"]),
-        ("MsTestTestInitialize", new(@"^initialization method (?<method>.+?) threw exception\. (?<m>.*?)\.?$", Options),
-            new(@"^la methode initialization (?<method>.+?) a leve une exception\. (?<m>.*?)\.?$", Options), ["method", "m"]),
-        ("MsTestTestCleanup", new(@"^testcleanup method (?<method>.+?) threw exception\. (?<m>.*?)\.?$", Options),
-            new(@"^la methode testcleanup (?<method>.+?) a leve une exception\. (?<m>.*?)\.?$", Options), ["method", "m"]),
-        ("MsTestClassCleanup", new(@"^class cleanup method (?<method>.+?) failed\. error message: (?<m>.*?)\. stack trace: (?<t>.*)$", Options),
-            new(@"^la methode de classe cleanup (?<method>.+?) a echoue\. message d'erreur : (?<m>.*?)\. trace de la pile : (?<t>.*)$", Options), ["method", "m"]),
-        ("MsTestAssemblyCleanup", new(@"^assembly cleanup method (?<method>.+?) failed\. error message: (?<m>.*?)\. stacktrace: (?<t>.*)$", Options),
-            new(@"^la methode cleanup d'assembly (?<method>.+?) a echoue\. message d'erreur : (?<m>.*?)\. stacktrace : (?<t>.*)$", Options), ["method", "m"]),
         // 2.2.10: Execution_Test_Timeout before 3.x.
         ("MsTestTimeout", new(@"^test '(?<t>.*)' exceeded execution timeout period\.$", Options),
             new(@"^le test '(?<t>.*)' a depasse le delai d'attente de l'execution\.$", Options), []),
@@ -132,6 +282,67 @@ internal static class ErrorTemplates
             new(@"^echec de (?<api>(?:assert|stringassert|collectionassert)\.[a-z]+)\.(?: (?<m>.*))?$", Options), ["api", "m"], false),
     ];
 
+    // AreEqualFailMsg with a value of several lines: the head opens the expected value, or closes it
+    // and opens the actual one, and the lines after it, within reach, hold the rest. The key is the
+    // whole expected value and the test author's message; the actual value is left out. An expected
+    // value whose end is out of reach is not known, so the form is located.
+    private static readonly (Regex Open, Regex Closed, string ExpectedEnd, ErrorLanguage Language)[] AreEqualHeads =
+    [
+        (new(@"^assert\.areequal failed\. expected:<(?<e>.*)$", Options), new(@"^assert\.areequal failed\. expected:<(?<e>.*?)>\. actual:<(?<a>.*)$", Options),
+            ">. actual:<", ErrorLanguage.English),
+        (new(@"^echec de assert\.areequal\. attendu : <(?<e>.*)$", Options), new(@"^echec de assert\.areequal\. attendu : <(?<e>.*?)>, reel : <(?<a>.*)$", Options),
+            ">, reel : <", ErrorLanguage.French),
+    ];
+
+    private static TemplateMatch? AreEqualLines(ErrorLines lines, int start)
+    {
+        FoldedText head = lines.Folded(start);
+        foreach ((Regex open, Regex closed, string expectedEnd, ErrorLanguage language) in AreEqualHeads)
+        {
+            Match match = closed.Match(head.Text);
+            bool expectedClosed = match.Success;
+            if (!expectedClosed) match = open.Match(head.Text);
+            if (!match.Success) continue;
+            List<ErrorPart> parts = [];
+            AddParts(parts, head, match);
+            List<string> expected = [match.Groups["e"].Value];
+            int index = start;
+            int at = 0;
+            if (!expectedClosed)
+            {
+                // The expected value goes on to the line that closes it.
+                at = -1;
+                while (at < 0 && ++index < lines.Count && index <= start + MaximumFollowingLines)
+                {
+                    string text = lines.Folded(index).Text;
+                    at = text.IndexOf(expectedEnd, StringComparison.Ordinal);
+                    expected.Add(at < 0 ? text : text[..at]);
+                }
+                if (at < 0) return new TemplateMatch { Id = "MsTestAreEqual", Language = language, Parts = parts, Identity = [string.Empty, string.Empty], IsLocated = true };
+                at += expectedEnd.Length;
+            }
+            else at = head.Text.Length;
+            // The actual value ends with ">." at the end of a line, or before the author's message.
+            string message = string.Empty;
+            for (int after = index; after < lines.Count && after <= start + MaximumFollowingLines; after++)
+            {
+                string text = lines.Folded(after).Text;
+                int from = after == index ? Math.Min(at, text.Length) : 0;
+                int close = text.IndexOf(">.", from, StringComparison.Ordinal);
+                while (close >= 0 && close + 2 < text.Length && text[close + 2] != ' ') close = text.IndexOf(">.", close + 1, StringComparison.Ordinal);
+                if (close < 0) continue;
+                message = text[Math.Min(close + 3, text.Length)..];
+                break;
+            }
+            string expectedKey = Key(string.Join('\n', expected)), messageKey = Key(message);
+            return new TemplateMatch
+            {
+                Id = "MsTestAreEqual", Language = language, Parts = parts, Identity = [expectedKey, messageKey], IsLocated = IsBare(expectedKey) && messageKey.Length == 0,
+            };
+        }
+        return null;
+    }
+
     private static readonly Regex ClassicExpectedEnglish = new(@"^expected: (?<e>.*)$", Options);
     private static readonly Regex ClassicActualEnglish = new(@"^but was: (?<a>.*)$", Options);
     private static readonly Regex ClassicExpectedFrench = new(@"^attendu : (?<e>.*)$", Options);
@@ -142,6 +353,8 @@ internal static class ErrorTemplates
         FoldedText line = lines.Folded(start);
         foreach ((string id, Regex english, Regex french, string[] identity, bool strings) in ClassicForms)
         {
+            // After every form of one line, before the catch-all: an AreEqual of several lines.
+            if (id == "MsTestAssert" && AreEqualLines(lines, start) is { } lined) return lined;
             ErrorLanguage language = ErrorLanguage.English;
             Match match = english.Match(line.Text);
             if (!match.Success) { match = french.Match(line.Text); language = ErrorLanguage.French; }
@@ -149,6 +362,7 @@ internal static class ErrorTemplates
             List<ErrorPart> parts = [];
             AddParts(parts, line, match);
             List<string> keys = [.. identity.Select(group => Key(match.Groups[group]))];
+            List<string> values = [.. identity.Where(static group => group is "e" or "d").Select(group => Key(match.Groups[group]))];
             if (strings)
             {
                 Regex expected = language == ErrorLanguage.English ? ClassicExpectedEnglish : ClassicExpectedFrench;
@@ -157,9 +371,13 @@ internal static class ErrorTemplates
                 if (Following(lines, start, expected) is not ({ } expectedLine, { } expectedMatch)) return null;
                 AddParts(parts, expectedLine, expectedMatch);
                 keys.Insert(0, Key(expectedMatch.Groups["e"]));
+                values.Add(keys[0]);
                 if (Following(lines, start, actual) is ({ } actualLine, { } actualMatch)) AddParts(parts, actualLine, actualMatch);
             }
-            bool located = id == "MsTestCondition" && keys[^1].Length == 0;
+            // An expected value that says nothing, with no message of the test's own, tells no two
+            // assertions apart: the test's own frame does.
+            bool bare = values.Count > 0 && values.All(IsBare) && Key(match.Groups["m"]).Length == 0;
+            bool located = (id == "MsTestCondition" && keys[^1].Length == 0) || bare;
             return new TemplateMatch { Id = id, Language = language, Parts = parts, Identity = keys, IsLocated = located };
         }
         return null;
@@ -215,12 +433,14 @@ internal static class ErrorTemplates
             parts.Add(new ErrorPart(" · ", -1));
             parts.Add(new ErrorPart(text, -1));
         }
-        bool locatedKind = LocatedKinds.Contains(kind, StringComparer.Ordinal);
+        // A condition has no expected value, and an expected value that says nothing, with no message
+        // of the test's own, tells no two assertions apart: the call as written does, else the frame.
+        bool locatedKind = LocatedKinds.Contains(kind, StringComparer.Ordinal)
+            || (expected.Count > 0 && expected.All(IsBare) && message.Count == 0);
         List<string> keys = [.. expected, string.Join('\n', message)];
         if (call is not null)
         {
             parts.Add(new ErrorPart(" · ", -1));
-            // A condition has no expected value: its call tells one assertion from another.
             if (locatedKind) { keys.Add(FoldedText.Of(call).Text); parts.Add(new ErrorPart(call, -1)); }
             else parts.Add(new ErrorPart(call, ExpressionSlot));
         }
@@ -249,6 +469,7 @@ internal static class ErrorTemplates
         AddParts(parts, line, head, []);
         string api = head.Groups["api"].Value;
         List<string> keys = [api, Key(head.Groups["d"])];
+        List<string> values = [];
         for (int index = start + 1; index < lines.Count && index <= start + MaximumFollowingLines; index++)
         {
             FoldedText next = lines.Folded(index);
@@ -256,10 +477,12 @@ internal static class ErrorTemplates
             Match label = XunitLabel.Match(next.Text);
             if (!label.Success) break;
             bool identity = XunitIdentityLabels.Contains(label.Groups["label"].Value, StringComparer.Ordinal);
-            if (identity) keys.Add(Key(label.Groups["v"]));
+            if (identity) { keys.Add(Key(label.Groups["v"])); values.Add(keys[^1]); }
             AddParts(parts, next, label, [("v", identity ? ExpectedSlot : ActualSlot)]);
         }
-        return new TemplateMatch { Id = "Xunit." + api, Language = ErrorLanguage.Neutral, Parts = parts, Identity = keys, IsLocated = XunitLocated.Contains(api, StringComparer.Ordinal) };
+        // An expected value that says nothing tells no two assertions apart: the frame does.
+        bool located = XunitLocated.Contains(api, StringComparer.Ordinal) || (values.Count > 0 && values.All(IsBare));
+        return new TemplateMatch { Id = "Xunit." + api, Language = ErrorLanguage.Neutral, Parts = parts, Identity = keys, IsLocated = located };
     }
 
     // NUnit 3.14.0 and 4.6.1: the author's message and, from 4.x, the call as written, an optional
@@ -294,7 +517,9 @@ internal static class ErrorTemplates
             AddParts(parts, lines.Folded(index), expected);
             AddParts(parts, lines.Folded(index + 1), actual);
             string value = expected.Groups["e"].Value;
-            bool locatedValue = NUnitLocated.Contains(value, StringComparer.Ordinal) && message.Count == 0;
+            // An expected value that says nothing tells no two assertions apart: the call as written
+            // does, else the frame.
+            bool locatedValue = (NUnitLocated.Contains(value, StringComparer.Ordinal) || IsBare(Key(value))) && message.Count == 0;
             List<string> keys = [Key(expected.Groups["e"]), string.Join('\n', message)];
             if (locatedValue && call is not null) keys.Add(FoldedText.Of(call).Text);
             return new TemplateMatch
@@ -345,16 +570,18 @@ internal static class ErrorTemplates
         List<ErrorPart> parts = [];
         AddParts(parts, line, head, [("n", ExtraSlot)]);
         string target = string.Empty;
+        string? entryText = null;
         if (PlaywrightTarget(lines, start, true) is ({ } entryLine, { } entry))
         {
             AddParts(parts, entryLine, entry, [("t", TargetSlot)], entry.Groups["v"].Index);
             target = Key(entry.Groups["v"].Value + " " + entry.Groups["t"].Value);
+            entryText = entryLine.Text[entry.Groups["v"].Index..];
         }
         string waited = Key(head.Groups["x"]);
         return new TemplateMatch
         {
             Id = "Playwright.Timeout", Language = ErrorLanguage.Neutral, Parts = parts, Identity = [waited, target],
-            IsLocated = waited.Length == 0 && target.Length == 0,
+            IsLocated = waited.Length == 0 && target.Length == 0, Target = entryText,
         };
     }
 
@@ -430,10 +657,12 @@ internal static class ErrorTemplates
             parts.Add(new ErrorPart(errorLine.Original[errorLine.OriginalStart(close)..errorLine.OriginalEnd(close + 1)], -1));
         }
         string targetKey = string.Empty;
+        string? entryText = null;
         if (target is ({ } targetLine, { } targetMatch))
         {
             AddParts(parts, targetLine, targetMatch, [("t", TargetSlot)], targetMatch.Groups["v"].Index);
             targetKey = Key(targetMatch.Groups["t"]);
+            entryText = targetLine.Text[targetMatch.Groups["v"].Index..];
         }
         if (actual is ({ } actualLine, { } actualFound)) AddParts(parts, actualLine, actualFound, [("a", ActualSlot)]);
         if (error is ({ } shownLine, { } shown)) AddParts(parts, shownLine, shown, [("d", ExtraSlot)], 0, moved ? shown.Groups["e"].Index - 2 : -1);
@@ -445,7 +674,7 @@ internal static class ErrorTemplates
             Identity = [Key(kind), expectedKey, string.Join('\n', message), targetKey],
             // An assertion that names no value, no locator and no message of the test's own is told
             // apart by the test's frame, as a condition is.
-            IsLocated = expectedKey.Length == 0 && message.Count == 0 && targetKey.Length == 0,
+            IsLocated = expectedKey.Length == 0 && message.Count == 0 && targetKey.Length == 0, Target = entryText,
         };
     }
 
@@ -526,6 +755,19 @@ internal static class ErrorTemplates
         }
         if (position < limit) parts.Add(new ErrorPart(line.Original[position..limit], -1));
     }
+
+    // Whether a tokenized value says nothing that tells one assertion from another: it holds no letter
+    // once its slots are left out, or it is true, false or null, which MSTest writes (null) in its
+    // English and French resources alike. Numbers stay values, so an expected 200 and an expected 3
+    // are both bare.
+    private static bool IsBare(string key)
+    {
+        string text = Slots().Replace(key, string.Empty).Trim();
+        return text is "true" or "false" or "null" or "(null)" or "\"true\"" or "\"false\"" or "\"null\"" || !text.Any(char.IsLetter);
+    }
+
+    [GeneratedRegex("\u0001.", RegexOptions.CultureInvariant)]
+    private static partial Regex Slots();
 
     private static string Key(Group group) => group.Success ? Key(group.Value) : string.Empty;
 

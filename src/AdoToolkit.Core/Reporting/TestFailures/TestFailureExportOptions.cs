@@ -25,6 +25,10 @@ public sealed class TestFailureExportOptions
     public bool IncludeFlaky { get; init; }
     // reporting.errorRules, tried before the built-in rules.
     public IReadOnlyList<ErrorRuleOptions> ErrorRules { get; init; } = [];
+    // reporting.groupLanguages, or null.
+    public GroupLanguageOptions? GroupLanguages { get; init; }
+    // reporting.knownIssues; an entry of another collection than the set's is ignored.
+    public IReadOnlyList<KnownIssueOptions> KnownIssues { get; init; } = [];
     public bool Open { get; init; }
     public required DateTimeOffset GeneratedAt { get; init; }
     public required string ToolkitVersion { get; init; }

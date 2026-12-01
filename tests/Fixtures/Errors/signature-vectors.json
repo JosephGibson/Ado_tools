@@ -1,0 +1,137 @@
+{
+  "description": "Signature vectors of scheme 1: failed attempts, one test each, and the key and signature of the form each gets from ErrorClassifier.Classify with the configured rule below and the built-in rules, in a build without pipeline groups. Every kind of key is here. The texts are synthetic, in the forms of the frameworks that ErrorTemplates names. Once scheme 1 ships a vector never moves: a change that would move one is withdrawn or raises the scheme (tests/AGENTS.md).",
+  "scheme": 1,
+  "rules": [
+    { "name": "Home page down", "patterns": ["*Home page did not load*"], "generic": true }
+  ],
+  "vectors": [
+    {
+      "kind": "text",
+      "test": "Shop.Tests.CartTests.Empty",
+      "message": "Shop.Data.CartException: Cart 4711 is empty",
+      "trace": "   at Shop.Pages.CartPage.Open() in C:\\a\\1\\s\\CartPage.cs:line 12",
+      "key": "X|shop.data.cartexception: cart \u0001n is empty",
+      "signature": "e1-34764de7c89ce69a"
+    },
+    {
+      "kind": "text-wrapped",
+      "test": "Shop.Tests.HomeTests.Banner",
+      "message": "Test method Shop.Tests.HomeTests.Banner threw exception: \r\nSystem.InvalidOperationException: Banner is missing",
+      "trace": "   at Shop.Pages.HomePage.Banner() in C:\\a\\1\\s\\HomePage.cs:line 20",
+      "key": "X|system.invalidoperationexception: banner is missing",
+      "signature": "e1-44a0cdf47068dce9"
+    },
+    {
+      "kind": "template",
+      "test": "Shop.Tests.HomeTests.Title",
+      "message": "Assert.AreEqual failed. Expected:<Welcome>. Actual:<Error>. ",
+      "trace": "   at Shop.Tests.HomeTests.Title() in C:\\a\\1\\s\\HomeTests.cs:line 27",
+      "key": "T|MsTestAreEqual|welcome\u001f",
+      "signature": "e1-e1ff1a7280a1d515"
+    },
+    {
+      "kind": "template-french",
+      "test": "Shop.Tests.HomeTests.Heading",
+      "message": "Échec de Assert.AreEqual. Attendu : <Welcome>, Réel : <Erreur>. ",
+      "trace": "   à Shop.Tests.HomeTests.Heading() dans C:\\a\\1\\s\\HomeTests.cs:ligne 31",
+      "key": "T|MsTestAreEqual|welcome\u001f",
+      "signature": "e1-e1ff1a7280a1d515"
+    },
+    {
+      "kind": "template-multiline",
+      "test": "Shop.Tests.CartTests.Count",
+      "message": "Assert.Equal() Failure: Values differ\nExpected: 5\nActual:   3",
+      "trace": "   at Shop.Tests.CartTests.Count() in C:\\a\\1\\s\\CartTests.cs:line 40",
+      "key": "T|Xunit.equal|equal\u001fvalues differ\u001f\u0001n|@Shop.Tests.CartTests.Count",
+      "signature": "e1-c1e5921c9f8f7cbe"
+    },
+    {
+      "kind": "template-nunit",
+      "test": "Shop.Tests.CartTests.Label",
+      "message": "  Cart label\n  Expected: \"Your cart\"\n  But was:  \"Cart\"\n",
+      "trace": "   at Shop.Tests.CartTests.Label() in C:\\a\\1\\s\\CartTests.cs:line 44",
+      "key": "T|NUnit.Constraint|\"your cart\"\u001fcart label",
+      "signature": "e1-453c54036f1eda04"
+    },
+    {
+      "kind": "template-mstest4",
+      "test": "Shop.Tests.CartTests.Total",
+      "message": "Assertion failed. Expected values to be equal.\n\nexpected: 25\nactual:   20\n\nAssert.AreEqual(25, total)",
+      "trace": "   at Shop.Tests.CartTests.Total() in C:\\a\\1\\s\\CartTests.cs:line 52",
+      "key": "T|MsTest4.AreEqual|\u0001n\u001f\u001fassert.areequal(25, total)",
+      "signature": "e1-8f80ae20f86e848f"
+    },
+    {
+      "kind": "template-playwright",
+      "test": "Shop.Tests.CheckoutTests.Status",
+      "message": "Microsoft.Playwright.PlaywrightException : Locator expected to have text 'Order placed'\nBut was: 'Payment declined' \nCall log:\n  - LocatorAssertions.ToHaveTextAsync with timeout 5000ms\n  - waiting for Locator(\"#status\")",
+      "trace": "   at Shop.Tests.CheckoutTests.Status() in C:\\a\\1\\s\\CheckoutTests.cs:line 61",
+      "key": "T|Playwright.Expect|locator expected to have text\u001forder placed\u001f\u001flocator(\"#status\")",
+      "signature": "e1-3c5e5a75c58d5dfe"
+    },
+    {
+      "kind": "template-selenium",
+      "test": "Shop.Tests.CheckoutTests.Submit",
+      "message": "OpenQA.Selenium.WebDriverTimeoutException: Timed out after 30 seconds: submit button not visible",
+      "trace": "   at Shop.Pages.CheckoutPage.Submit() in C:\\a\\1\\s\\CheckoutPage.cs:line 70",
+      "key": "T|Selenium.WaitTimeout|submit button not visible",
+      "signature": "e1-a2d193992c031045"
+    },
+    {
+      "kind": "setup-wrapper",
+      "test": "Shop.Tests.OrderTests.List",
+      "message": "Class Initialization method Shop.Tests.OrderTests.ClassInit threw exception. System.InvalidOperationException: Shop is closed.",
+      "trace": "   at Shop.Tests.OrderTests.ClassInit() in C:\\a\\1\\s\\OrderTests.cs:line 15",
+      "key": "X|system.invalidoperationexception: shop is closed",
+      "signature": "e1-e639fef78109e097"
+    },
+    {
+      "kind": "template-located",
+      "test": "Shop.Tests.CartTests.Ready",
+      "message": "Assert.IsTrue failed. ",
+      "trace": "   at Shop.Pages.CartPage.<OpenAsync>d__4.MoveNext() in C:\\a\\1\\s\\CartPage.cs:line 88\r\n   at Shop.Tests.CartTests.Ready() in C:\\a\\1\\s\\CartTests.cs:line 90",
+      "key": "T|MsTestCondition|assert.istrue\u001f|@Shop.Pages.CartPage.OpenAsync",
+      "signature": "e1-0c3b68e8ee27f15c"
+    },
+    {
+      "kind": "default-located",
+      "test": "Shop.Tests.CartTests.Sum",
+      "message": "Test method Shop.Tests.CartTests.Sum threw exception: \r\nSystem.NullReferenceException: Object reference not set to an instance of an object.",
+      "trace": "   at Shop.Pages.CartPage.<>c__DisplayClass7_0.<Sum>b__0(Row row) in C:\\a\\1\\s\\CartPage.cs:line 101\r\n   at Shop.Tests.CartTests.Sum() in C:\\a\\1\\s\\CartTests.cs:line 103",
+      "key": "D|system.nullreferenceexception|object reference not set to an instance of an object.|@Shop.Pages.CartPage.Sum",
+      "signature": "e1-13afe3430ca2a129"
+    },
+    {
+      "kind": "default-frameless",
+      "test": "Shop.Tests.CartTests.Clear",
+      "message": "System.NullReferenceException: Object reference not set to an instance of an object.",
+      "trace": null,
+      "key": "D|system.nullreferenceexception|object reference not set to an instance of an object.",
+      "signature": "e1-776f5893e8ad6a60"
+    },
+    {
+      "kind": "rule-built-in",
+      "test": "Shop.Tests.ApiTests.Health",
+      "message": "Test method Shop.Tests.ApiTests.Health threw exception: \r\nSystem.Net.Http.HttpRequestException: No connection could be made because the target machine actively refused it. (shop.example.test:443)",
+      "trace": "   at Shop.Api.Client.Get() in C:\\a\\1\\s\\Client.cs:line 27",
+      "key": "R|b:ConnectionRefused",
+      "signature": "e1-8b663b020a672073"
+    },
+    {
+      "kind": "rule-built-in-playwright",
+      "test": "Shop.Tests.CartTests.AddItem",
+      "message": "System.TimeoutException : Timeout 30000ms exceeded.\nCall log:\n  - waiting for Locator(\"#add-to-cart\")",
+      "trace": "   at Shop.Pages.CartPage.Add() in C:\\a\\1\\s\\CartPage.cs:line 120",
+      "key": "R|b:PlaywrightTimeout",
+      "signature": "e1-206421abad81e5e0"
+    },
+    {
+      "kind": "rule-configured",
+      "test": "Shop.Tests.HomeTests.Open",
+      "message": "Shop.Web.HomePageException: Home page did not load within 30 seconds",
+      "trace": "   at Shop.Pages.HomePage.Open() in C:\\a\\1\\s\\HomePage.cs:line 9",
+      "key": "R|c:HOME PAGE DOWN",
+      "signature": "e1-d96fb00b1b45ec82"
+    }
+  ]
+}

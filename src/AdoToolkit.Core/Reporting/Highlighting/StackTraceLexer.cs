@@ -12,6 +12,9 @@ public static class StackTraceLexer
         RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
     private static readonly string[] FrameworkPrefixes = ["System.", "Microsoft.", "NUnit.", "Xunit.", "Microsoft.VisualStudio.TestPlatform."];
 
+    // The lines of a trace that its frames are read from: the frame that matters is near the top.
+    internal const int MaximumFrameLines = 64;
+
     public static IReadOnlyList<CodeToken> Lex(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
@@ -81,7 +84,7 @@ public static class StackTraceLexer
     // The method of the first frame whose method starts with the prefix, such as a test's root
     // namespace and a dot, or null. Only the first lines are read: the frame that matters is near
     // the top, and a trace can be a megabyte long.
-    internal static string? FirstFrame(string text, string prefix, int maximumLines = 64)
+    internal static string? FirstFrame(string text, string prefix, int maximumLines = MaximumFrameLines)
     {
         ArgumentNullException.ThrowIfNull(text);
         ArgumentException.ThrowIfNullOrEmpty(prefix);
@@ -100,7 +103,7 @@ public static class StackTraceLexer
     // The frames whose method starts with the prefix, each with its line number when the trace has
     // one, from the first lines of the trace: at most maximumFrames. The keywords of a French trace
     // (à, dans, ligne) read as the English ones, so both languages give the same frames.
-    internal static IReadOnlyList<(string Method, int? Line)> Frames(string text, string prefix, int maximumFrames, int maximumLines = 64)
+    internal static IReadOnlyList<(string Method, int? Line)> Frames(string text, string prefix, int maximumFrames, int maximumLines = MaximumFrameLines)
     {
         ArgumentNullException.ThrowIfNull(text);
         ArgumentException.ThrowIfNullOrEmpty(prefix);
@@ -121,6 +124,60 @@ public static class StackTraceLexer
             start = end < text.Length && text[end] == '\r' && end + 1 < text.Length && text[end + 1] == '\n' ? end + 2 : end + 1;
         }
         return frames;
+    }
+
+    // The method that a frame's code was written in. The compiler's async and iterator state machines,
+    // lambdas, local functions and closure classes give way to the method that declares them, so
+    // Cart.<OpenAsync>d__4.MoveNext, Cart.<>c__DisplayClass4_0.<OpenAsync>b__0 and
+    // Cart.<OpenAsync>g__Wait|4_0 are all Cart.OpenAsync, whatever numbers the compiler gave them,
+    // as a runtime that names async frames by their method already shows them.
+    internal static string DeclaringMethod(string method)
+    {
+        ArgumentNullException.ThrowIfNull(method);
+        List<string> kept = [];
+        int depth = 0, start = 0;
+        for (int index = 0; index <= method.Length; index++)
+        {
+            if (index < method.Length && method[index] is not '.')
+            {
+                if (method[index] == '<') depth++;
+                else if (method[index] == '>') depth = Math.Max(0, depth - 1);
+                continue;
+            }
+            if (index < method.Length && depth > 0) continue;
+            string segment = method[start..index];
+            start = index + 1;
+            if (!segment.StartsWith('<')) { kept.Add(segment); continue; }
+            // A closure class, <>c or <>c__DisplayClass4_0, names no method: a later segment does.
+            string name = GeneratedName(segment);
+            if (name.Length == 0) continue;
+            kept.Add(name);
+            break;
+        }
+        return string.Join('.', kept);
+    }
+
+    // The source name inside a compiler name: OpenAsync in <OpenAsync>d__4, and in <<OpenAsync>b__0>d.
+    // Each '<' of the leading run opens a level, and the name is what the innermost one holds. A
+    // segment whose outermost level does not close is no compiler name; once it closes, every level
+    // inside it does. Two passes, however deep the levels: a listed trace is remote text.
+    private static string GeneratedName(string segment)
+    {
+        int levels = 0;
+        while (levels < segment.Length && segment[levels] == '<') levels++;
+        return levels == 0 || Close(segment, 0) < 0 ? segment : segment[levels..Close(segment, levels - 1)];
+    }
+
+    // The index of the '>' that closes the '<' at start, or -1.
+    private static int Close(string segment, int start)
+    {
+        int depth = 0;
+        for (int index = start; index < segment.Length; index++)
+        {
+            if (segment[index] == '<') depth++;
+            else if (segment[index] == '>' && --depth == 0) return index;
+        }
+        return -1;
     }
 
     private static void AddGroup(List<CodeToken> tokens, Match match, string group, CodeTokenKind kind) =>

@@ -58,15 +58,20 @@ public sealed partial class FrenchTerminologyTests
     [InlineData("Profil introuvable: {0}", true)]
     [InlineData("« Phase »: {0}", true)]
     [InlineData("Profil introuvable : {0}", false)]
+    [InlineData("Build {0}: {1}", true)]
+    [InlineData("Étape 2: ouvrir", true)]
+    [InlineData("Build {0} : {1}", false)]
     [InlineData("{0:N0} tests", false)]
+    [InlineData("À 9:15", false)]
     [InlineData("https://ado.example.test", false)]
     public void TheColonRuleCatchesAnOrdinarySpaceAndNoSpace(string text, bool breaks) =>
         Assert.Equal(breaks, SpaceBeforeColon(text) || NoSpaceBeforeColon(text));
 
     private static bool SpaceBeforeColon(string text) => text.Contains(" :", StringComparison.Ordinal);
 
-    // A letter, a closing guillemet or a parenthesis directly before a colon that ends a phrase;
-    // a format such as {0:N0} or a URL scheme is left alone.
+    // A letter, a digit, a closing guillemet, a parenthesis or a placeholder's brace directly before
+    // a colon that ends a phrase; a format such as {0:N0}, a time such as 9:15 or a URL scheme is left
+    // alone.
     private static bool NoSpaceBeforeColon(string text) => BareColon().IsMatch(text);
 
     // The prose lines of a help source, without their code spans.
@@ -82,7 +87,7 @@ public sealed partial class FrenchTerminologyTests
         }
     }
 
-    [GeneratedRegex(@"[\p{L}»)]:(?=\s|$)", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"[\p{L}\p{N}»)}]:(?=\s|$)", RegexOptions.CultureInvariant)]
     private static partial Regex BareColon();
 
     [GeneratedRegex("`[^`]*`", RegexOptions.CultureInvariant)]

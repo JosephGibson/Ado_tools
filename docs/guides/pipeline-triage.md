@@ -133,19 +133,38 @@ identity with `DisplayName`, `UniqueName` and `Id`. Neither joins the default ta
 keeps its width for `Title`; select them as above. `AssignedTo` is empty both when nobody is
 assigned and when the bug could not be read, and `CreatedDate` is empty when the bug could not
 be read or the server did not send the field; `IsOpen` tells the two apart, because it is
-`True` only for a bug that was read whole. Whether Server 2020 returns `System.CreatedDate`
-and `System.AssignedTo` in a work item batch field projection, and which shape the identity
-takes there, is not confirmed (V-37); both properties simply stay empty if they do not come
-back. An attempt's
+empty only for a work item that could not be read. Whether Server 2020 returns
+`System.CreatedDate` and `System.AssignedTo` in a work item batch field projection, and which
+shape the identity takes there, is not confirmed (V-37); both properties simply stay empty if
+they do not come back. `Tags` lists the bug's tags, and `ClosedDate` is the day it was closed,
+in UTC, empty while it is open, when its process does not set the field, and when it could not
+be read; neither joins the default table, and both stay empty when the server does not return
+the field, which is not confirmed either (V-45). An attempt's
 `AssociatedBugIds` is still the server's own list and can name a closed bug. The lookup
 reports recoverable lookup problems as warnings. Authentication, authorization and
 cancellation still stop the retrieval:
 
 | Warning | What happened |
 | --- | --- |
-| `BugMetadataUnavailable` | The Bug category or state categories of a project could not be read. Only the type named `Bug` counts, and bugs in the states `Closed`, `Done` and `Removed` count as closed and are left out |
+| `BugMetadataUnavailable` | The Bug category or state categories of a project could not be read. Only the type named `Bug` counts, and bugs in the states `Closed`, `Done` and `Removed` count as closed and are left out of `Bugs`; a known issue in one of those states is kept with `IsOpen` `False` |
 | `UnresolvedBug` | A bug of a test result could not be read. It keeps its ID and link; `IsOpen` is empty |
-| `BugLookupFailed` | No bug could be read. The bug IDs of the test results stay as links; linked work items can't be told apart from bugs, so they are left out |
+| `BugLookupFailed` | No bug could be read. The bug IDs of the test results and the known issues stay as links; linked work items can't be told apart from bugs, so they are left out |
+
+#### Known issues
+
+`KnownIssues` holds the work items that the entries of `reporting.knownIssues` name for the
+collection of the connection, as [Known issues](configuration.md#known-issues) describes, read
+in the same batches as the bugs, in ID order. They are read for every build, even one without
+a failed test, and closed ones stay: a known issue that was fixed is still worth naming.
+Their type and project can be any, which is not confirmed at work (V-45). `IsOpen` is `False`
+for a closed one, and `IsAssociatedWithResult` and `IsLinkedToTestCase` are `False`. A work
+item that could not be read keeps its ID and link, with an empty `IsOpen`, and adds no warning
+unless it is also a bug of a test. The cmdlet's help topic,
+[Get-AdoBuildTestFailure](../commands/en-US/Get-AdoBuildTestFailure.md), lists every property.
+
+```powershell
+$set.KnownIssues | Format-Table Id, IsOpen, State, ClosedDate, Title
+```
 
 ### The HTML report
 
@@ -213,6 +232,47 @@ removed after the replacement.
 Reports, logs and attachments can contain server names, test output and other
 internal data. Handle them like any other work data.
 
+### Triage by error
+
+`Get-AdoBuildTestError` lists the errors of a set as objects, in the order of the report's By
+error view, then the errors of earlier builds that the build is known to be without. It sends
+no request: it reads the set from `Get-AdoBuildTestFailure` and the configuration file, whose
+`reporting.errorRules`, `reporting.groupLanguages` and `reporting.knownIssues` it applies as the
+report does.
+
+```powershell
+$set = Get-AdoBuildTestFailure -BuildId 401
+$errors = $set | Get-AdoBuildTestError
+$errors                                        # Trend, KnownIssueStatus, KnownIssues, counts, message line
+$errors | Where-Object { $_.KnownIssueStatus -eq 'None' -and $_.PrimaryTestCount -gt 0 } |
+    Format-List Signatures, Trend, Tests, Message
+$errors | Where-Object Trend -EQ 'Fixed' |
+    Select-Object Signature, LastSeenBuild, @{ Name = 'KnownIssues'; Expression = { $_.KnownIssues.Id } }
+```
+
+The table shows the line of each message that names the error: after MSTest's
+`Test method … threw exception:`, the exception's line. An error of earlier builds has a
+`PrimaryTestCount` of 0, since no test of this build has it, which the second command uses to
+keep to the errors that a test of this build has as its primary error. A triage of one build then reads in three passes:
+
+1. **Errors without a known issue** need a bug. Put the error's `Signatures` in the title or
+   the tags of an open bug linked to the Test Case of one of its tests, which names the error in
+   the builds where that test fails, or add an entry to `reporting.knownIssues` with them, which
+   names it in every build whatever the state of its work item, as
+   [Known issues](configuration.md#known-issues) describes. Either holds as long as the error's
+   wording does not change.
+2. **New** and **Flaky** errors say whether a change broke something or an environment is
+   unstable; **StillFailing** errors with a known issue whose state is closed deserve a look at
+   that work item. `History` gives each build of the history with how many tests had the error,
+   so a generic error that is always there still shows whether it grows.
+3. **Fixed** errors, with their known issues, are the work items to close or to check.
+
+The trend rests on the error messages and the frames that the result listings of the earlier
+builds gave, which are not confirmed on Azure DevOps Server 2020 (V-39, V-44); a build that says
+nothing of an error does not count. [Known issues and
+trend](build-report.md#known-issues-and-trend) gives every rule, and the help topic,
+[Get-AdoBuildTestError](../commands/en-US/Get-AdoBuildTestError.md), every property.
+
 ### When a response cannot be read
 
 If the server returns data in an unexpected shape, the error names the request and
@@ -232,4 +292,5 @@ Full help: [Get-AdoBuildDefinition](../commands/en-US/Get-AdoBuildDefinition.md)
 [Save-AdoBuildLog](../commands/en-US/Save-AdoBuildLog.md),
 [Get-AdoTestRun](../commands/en-US/Get-AdoTestRun.md),
 [Get-AdoBuildTestFailure](../commands/en-US/Get-AdoBuildTestFailure.md),
-[Export-AdoBuildTestFailure](../commands/en-US/Export-AdoBuildTestFailure.md).
+[Export-AdoBuildTestFailure](../commands/en-US/Export-AdoBuildTestFailure.md),
+[Get-AdoBuildTestError](../commands/en-US/Get-AdoBuildTestError.md).

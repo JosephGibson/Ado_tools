@@ -21,8 +21,9 @@ $script:ForbiddenGitOptions = @('-c', '--config-env', '--exec-path', '--ext-diff
 $script:GitOptionsWithValues = @('-C', '-c', '--git-dir', '--work-tree', '--namespace', '--super-prefix', '--config-env', '--exec-path')
 
 # Programs that run their argument as a command, so the real program is further along. The
-# shell words then and elif stand here too: the PowerShell parser reads them as a command name.
-$script:CommandWrappers = @('env', 'sudo', 'doas', 'xargs', 'time', 'timeout', 'nice', 'nohup', 'stdbuf', 'command', 'builtin', 'exec', 'then', 'elif')
+# shell words then, elif and else stand here too: the PowerShell parser reads them as a command
+# name.
+$script:CommandWrappers = @('env', 'sudo', 'doas', 'xargs', 'time', 'timeout', 'nice', 'nohup', 'stdbuf', 'command', 'builtin', 'exec', 'then', 'elif', 'else')
 
 # Shells that take a command as a string; their arguments are re-parsed and re-checked.
 $script:ShellWrappers = @('bash', 'sh', 'zsh', 'dash', 'ksh', 'pwsh', 'powershell', 'cmd', 'eval')

@@ -184,6 +184,8 @@ public sealed class AttemptClassificationTests
     [InlineData("Contoso.Web.Tests.LoginTests.SignIn", "SignIn", "LoginTests")]
     [InlineData("Contoso.Web.Tests.LoginTests.SignIn(\"user@example.test\",3.5)", "SignIn(\"user@example.test\",3.5)", "LoginTests")]
     [InlineData("Contoso.Web.Tests.Outer+Inner.Check", "Check", "Inner")]
+    // A name of its own with spaces, as JUnit writes a test's name after its class, keeps its class.
+    [InlineData("Contoso.Checkout.CartTests.adds an item", "adds an item", "CartTests")]
     [InlineData("SignIn(\"a.b\")", "SignIn(\"a.b\")", null)]
     [InlineData("Contoso.Web.", "Contoso.Web.", "Web")]
     public void ShortAndClassNamesIgnoreSeparatorsInsideArguments(string name, string shortName, string? className)
@@ -202,6 +204,10 @@ public sealed class AttemptClassificationTests
     [InlineData("should handle the v1.2 format", "Title", "should handle the v1.2 format")]
     [InlineData("Given a cart. When paid", null, "Given a cart. When paid")]
     [InlineData("C++ parser accepts a+b", null, "C++ parser accepts a+b")]
+    // A dot in the first word, before any white space, is punctuation too: the text is a display name.
+    [InlineData("1.2 Login works", "Title", "1.2 Login works")]
+    [InlineData("v1.2 Login works", "Title", "v1.2 Login works")]
+    [InlineData("v2.0 checkout+refund flow", null, "v2.0 checkout+refund flow")]
     [InlineData(null, null, "")]
     public void TitlesAndFreeTextNamesAreNotSplit(string? name, string? title, string expected)
     {

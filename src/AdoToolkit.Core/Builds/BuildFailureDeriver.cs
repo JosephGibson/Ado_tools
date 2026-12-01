@@ -26,18 +26,23 @@ public static class BuildFailureDeriver
                 || (!string.IsNullOrEmpty(record.Identifier) && record.Attempt < attempts[record.Identifier])) removed.Add(record.Id);
         }
         bool canceled = string.Equals(build.Result, "canceled", StringComparison.OrdinalIgnoreCase);
+        // The deepest records: a failure that no failure below it explains, and with warnings a
+        // record that succeeded with issues and has nothing below it that qualifies. A task that
+        // succeeded with issues never hides the failure of its job.
+        HashSet<Guid> hasFailedDescendant = [];
         HashSet<Guid> hasQualifyingDescendant = [];
         HashSet<Guid> selected = [];
         foreach (AdoTimelineRecord record in tree.Ordered.Reverse())
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (removed.Contains(record.Id)) continue;
-            bool qualifies = string.Equals(record.Result, "failed", StringComparison.OrdinalIgnoreCase)
-                || (canceled && string.Equals(record.Result, "canceled", StringComparison.OrdinalIgnoreCase))
-                || (includeWarnings && string.Equals(record.Result, "succeededWithIssues", StringComparison.OrdinalIgnoreCase));
-            bool descendant = hasQualifyingDescendant.Contains(record.Id);
-            if (qualifies && !descendant) selected.Add(record.Id);
-            if ((qualifies || descendant) && record.ParentId is Guid parent) hasQualifyingDescendant.Add(parent);
+            bool fails = string.Equals(record.Result, "failed", StringComparison.OrdinalIgnoreCase)
+                || (canceled && string.Equals(record.Result, "canceled", StringComparison.OrdinalIgnoreCase));
+            bool warns = includeWarnings && string.Equals(record.Result, "succeededWithIssues", StringComparison.OrdinalIgnoreCase);
+            if ((fails && !hasFailedDescendant.Contains(record.Id)) || (warns && !hasQualifyingDescendant.Contains(record.Id))) selected.Add(record.Id);
+            if (record.ParentId is not Guid parent) continue;
+            if (fails || hasFailedDescendant.Contains(record.Id)) hasFailedDescendant.Add(parent);
+            if (fails || warns || hasQualifyingDescendant.Contains(record.Id)) hasQualifyingDescendant.Add(parent);
         }
         List<AdoBuildFailure> failures = [];
         foreach (AdoTimelineRecord record in tree.Ordered)

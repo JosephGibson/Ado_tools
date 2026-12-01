@@ -19,5 +19,8 @@ public sealed class AdoTimelineRecord
     public IReadOnlyList<AdoTimelineIssue> Issues { get; init; } = Array.Empty<AdoTimelineIssue>();
     public int? LogId { get; init; }
     public int BuildId { get; init; }
+    // The project of the build whose timeline holds the record, so that a record piped to
+    // Save-AdoBuildLog reads its log there.
+    public string? TeamProject { get; init; }
     public required Uri CollectionUri { get; init; }
 }

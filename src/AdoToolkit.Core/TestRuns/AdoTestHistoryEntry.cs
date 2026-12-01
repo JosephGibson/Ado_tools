@@ -16,4 +16,12 @@ public sealed class AdoTestHistoryEntry
     internal bool ErrorMessagesDropped { get; init; }
     // The pipeline key of the first result of each start, in the same order: where it failed.
     internal IReadOnlyList<string> ErrorMessageKeys { get; init; } = [];
+    // The frames of the test's own code that each start's results listed, at most five, in the same
+    // order; empty when the listing gave no trace (V-44).
+    internal IReadOnlyList<IReadOnlyList<string>> ErrorMessageFrames { get; init; } = [];
+    // A start's results listed more than five frames, so one that is not kept might match.
+    internal bool ErrorMessageFramesDropped { get; init; }
+    // Some of the test's errors in that build were not listed: it was rerun inside its task, whose
+    // attempts a listing does not carry, or a failed result listed no message.
+    internal bool ErrorsIncomplete { get; init; }
 }

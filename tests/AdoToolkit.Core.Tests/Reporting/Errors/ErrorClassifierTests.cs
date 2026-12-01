@@ -93,6 +93,45 @@ public sealed class ErrorClassifierTests
         Assert.Equal(2, single.Classes.Count);
     }
 
+    // reporting.groupLanguages: when MSTest writes English in both stages and only the application's
+    // text is French, the declared languages pair the two wordings, which MSTest's text keeps apart.
+    [Fact]
+    public void DeclaredLanguagesPairWordingsThatTheFrameworkTextKeepsApart()
+    {
+        const string Welcome = "Assert.AreEqual failed. Expected:<Your cart is empty>. Actual:<Error>. ";
+        const string Vide = "Assert.AreEqual failed. Expected:<Votre panier est vide>. Actual:<Erreur>. ";
+        AdoTestFailure test = Test("EmptyCart", Attempt(1, English, Welcome, Trace("CartPage.CheckEmpty", 7)), Attempt(2, French, Vide, Trace("CartPage.CheckEmpty", 7)));
+        PipelineGrouping stages = PipelineGrouping.Create([Run(English, "Tests_EN"), Run(French, "Tests_FR")]);
+        Assert.Equal(2, ErrorClassifier.Classify([test], stages, BuiltInErrorRules.All).Classes.Count);
+        GroupLanguageOptions declared = new() { English = ["Tests_EN"], French = ["*_FR"] };
+        ErrorClass joined = Assert.Single(ErrorClassifier.Classify([test], stages, BuiltInErrorRules.All, declared).Classes);
+        Assert.Equal(new ErrorPairing(0, 0, 1), Assert.Single(joined.Pairings));
+        // A name of the run or of the job instance counts as the stage's does.
+        PipelineGrouping runs = PipelineGrouping.Create([Run(English, "Tests", runName: "UI tests English"), Run(French, "Tests", runName: "UI tests French")]);
+        Assert.Single(ErrorClassifier.Classify([test], runs, BuiltInErrorRules.All, new GroupLanguageOptions { English = ["*English"], French = ["*French"] }).Classes);
+        // MSTest's French text still pairs with declared languages.
+        AdoTestFailure french = Test("Banner", Attempt(1, English, Welcome, Trace("HomePage.CheckTitle", 42)),
+            Attempt(2, French, "Échec de Assert.AreEqual. Attendu : <Votre panier est vide>, Réel : <Erreur>. ", Trace("HomePage.CheckTitle", 42, true)));
+        Assert.Single(ErrorClassifier.Classify([french], stages, BuiltInErrorRules.All, declared).Classes);
+    }
+
+    // A group that the patterns of both languages match, or of neither, keeps the language that its
+    // framework text shows, and two groups declared English never pair.
+    [Fact]
+    public void AGroupOfBothOrNoDeclaredLanguageKeepsItsEvidence()
+    {
+        const string Welcome = "Assert.AreEqual failed. Expected:<Your cart is empty>. Actual:<Error>. ";
+        const string Vide = "Assert.AreEqual failed. Expected:<Votre panier est vide>. Actual:<Erreur>. ";
+        AdoTestFailure test = Test("EmptyCart", Attempt(1, English, Welcome, Trace("CartPage.CheckEmpty", 7)), Attempt(2, French, Vide, Trace("CartPage.CheckEmpty", 7)));
+        PipelineGrouping stages = PipelineGrouping.Create([Run(English, "Tests_EN"), Run(French, "Tests_FR")]);
+        Assert.Equal(2, ErrorClassifier.Classify([test], stages, BuiltInErrorRules.All, new GroupLanguageOptions { English = ["Tests_*"], French = ["*_FR"] }).Classes.Count);
+        Assert.Equal(2, ErrorClassifier.Classify([test], stages, BuiltInErrorRules.All, new GroupLanguageOptions { English = ["Smoke"], French = ["Nightly"] }).Classes.Count);
+        AdoTestRun[] jobs = [Run(401, "Tests", "Job_A"), Run(402, "Tests", "Job_B")];
+        AdoTestFailure twoJobs = Test("EmptyCart", Attempt(1, 401, Welcome, Trace("CartPage.CheckEmpty", 7)), Attempt(2, 402, Vide, Trace("CartPage.CheckEmpty", 7)));
+        Assert.Equal(2, ErrorClassifier.Classify([twoJobs], PipelineGrouping.Create(jobs), BuiltInErrorRules.All,
+            new GroupLanguageOptions { English = ["Job_A", "Job_B"], French = ["Nightly"] }).Classes.Count);
+    }
+
     [Fact]
     public void ThePrimaryErrorIsTheMostFrequentOneThatIsNotGeneric()
     {
@@ -208,9 +247,9 @@ public sealed class ErrorClassifierTests
     private static ErrorClassification Classify(AdoTestRun[] runs, params AdoTestFailure[] failures) =>
         ErrorClassifier.Classify(failures, PipelineGrouping.Create(runs), BuiltInErrorRules.All);
 
-    private static AdoTestRun Run(int id, string stage, string? job = null) => new()
+    private static AdoTestRun Run(int id, string stage, string? job = null, string runName = "UI tests") => new()
     {
-        Id = id, Name = "UI tests", BuildId = 401, State = "Completed", StageName = stage, PhaseName = job, TeamProject = "Shop", CollectionUri = Collection,
+        Id = id, Name = runName, BuildId = 401, State = "Completed", StageName = stage, PhaseName = job, TeamProject = "Shop", CollectionUri = Collection,
         StartedDate = new DateTimeOffset(2026, 10, 6, 8, 0, 0, TimeSpan.Zero).AddMinutes(id),
     };
 

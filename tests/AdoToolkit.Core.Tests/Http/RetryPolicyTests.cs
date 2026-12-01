@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http;
+using System.Net.Sockets;
 using AdoToolkit.Core.Http;
 
 namespace AdoToolkit.Core.Tests.Http;
@@ -127,6 +128,28 @@ public sealed class RetryPolicyTests
             Assert.Equal(Messages.Get(AdoMessage.Transport, CultureInfo.InvariantCulture), error.Message);
         }
         Assert.Equal(attempts, handler.Requests.Count);
+    }
+
+    // A connection that the server closes after the request and before the status line, as an IIS
+    // recycle does: the send fails with ResponseEnded, or with the transport's IOException inside an
+    // error of no known kind. Both are worth another attempt.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AConnectionLostBeforeTheStatusLineIsRetried(bool ended)
+    {
+        HttpRequestException error = ended
+            ? new HttpRequestException(HttpRequestError.ResponseEnded, "An error occurred while sending the request.",
+                new HttpIOException(HttpRequestError.ResponseEnded, "The response ended prematurely."))
+            : new HttpRequestException(HttpRequestError.Unknown, "An error occurred while sending the request.",
+                new IOException("Unable to read data from the transport connection.", new SocketException(10054)));
+        using FakeHttpMessageHandler handler = new();
+        handler.Enqueue((_, _) => throw error);
+        handler.Enqueue(FakeHttpMessageHandler.Fixture("projects-empty.json"));
+        using HttpClient client = new(handler);
+        AdoHttpPipeline pipeline = new(client, new Uri("https://ado.example.test/Collection"), TimeSpan.FromSeconds(5), clock: new FakeClock());
+        Assert.Empty(await Fetch(pipeline));
+        Assert.Equal(2, handler.Requests.Count);
     }
 
     // An error found while the body is read is an HttpIOException that carries its kind, like the

@@ -12,15 +12,17 @@ internal sealed class PipelineGrouping
         [[0], [1], [2], [3], [0, 1], [0, 2], [0, 3], [1, 2], [1, 3], [2, 3], [0, 1, 2], [0, 1, 3], [0, 2, 3], [1, 2, 3], [0, 1, 2, 3]];
     private readonly Dictionary<int, int> groups;
     private readonly Dictionary<int, string> runKeys;
+    private readonly List<string[]> names;
 
-    private PipelineGrouping(IReadOnlyList<string?> labels, Dictionary<int, int> groups, Dictionary<int, string> runKeys)
+    private PipelineGrouping(IReadOnlyList<string?> labels, Dictionary<int, int> groups, Dictionary<int, string> runKeys, List<string[]> names)
     {
         Labels = labels;
         this.groups = groups;
         this.runKeys = runKeys;
+        this.names = names;
     }
 
-    internal static PipelineGrouping None { get; } = new([], [], []);
+    internal static PipelineGrouping None { get; } = new([], [], [], []);
 
     // One label per group in first-run order. Null names the group of runs without any name.
     internal IReadOnlyList<string?> Labels { get; }
@@ -31,6 +33,11 @@ internal sealed class PipelineGrouping
     internal string KeyOf(int runId) => runKeys[runId];
 
     internal string? TryKeyOf(int runId) => runKeys.TryGetValue(runId, out string? key) ? key : null;
+
+    // The names of a group that a run carries, its stage, job, job instance and run name, without
+    // the empty ones: what reporting.groupLanguages names a group by.
+    internal IReadOnlyList<string> NamesOf(int group) =>
+        group >= 0 && group < names.Count ? [.. names[group].Where(static name => name.Length > 0)] : [];
 
     // Extra run IDs (attempts whose run is not listed) join the group of runs without names.
     internal static PipelineGrouping Create(IEnumerable<AdoTestRun> runs, IEnumerable<int>? extraRunIds = null)
@@ -79,7 +86,7 @@ internal sealed class PipelineGrouping
             map[runId] = position;
             runKeys[runId] = key;
         }
-        return new PipelineGrouping(keys.Count < 2 ? [] : Label(keys), map, runKeys);
+        return new PipelineGrouping(keys.Count < 2 ? [] : Label(keys), map, runKeys, keys);
     }
 
     private static string[] Parts(AdoTestRun run) => [Name(run.StageName), Name(run.PhaseName), Name(run.JobName), run.Name.Trim()];

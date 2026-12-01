@@ -299,6 +299,24 @@
       </TableColumnItems></TableRowEntry></TableRowEntries></TableControl>
     </View>
     <View>
+      <Name>AdoToolkit.Core.Reporting.Errors.AdoBuildTestError</Name>
+      <ViewSelectedBy><TypeName>AdoToolkit.Core.Reporting.Errors.AdoBuildTestError</TypeName></ViewSelectedBy>
+      <TableControl><TableHeaders>
+        <TableColumnHeader><Label>Trend</Label></TableColumnHeader>
+        <TableColumnHeader><Label>KnownIssueStatus</Label></TableColumnHeader>
+        <TableColumnHeader><Label>KnownIssues</Label></TableColumnHeader>
+        <TableColumnHeader><Label>PrimaryTestCount</Label></TableColumnHeader>
+        <TableColumnHeader><Label>TestCount</Label></TableColumnHeader>
+        <TableColumnHeader><Label>Message</Label></TableColumnHeader>
+      </TableHeaders><TableRowEntries><TableRowEntry><TableColumnItems>
+        <TableColumnItem><PropertyName>Trend</PropertyName></TableColumnItem>
+        <TableColumnItem><PropertyName>KnownIssueStatus</PropertyName></TableColumnItem>
+        <TableColumnItem><ScriptBlock>@($_.KnownIssues | ForEach-Object { '#' + $_.Id }) -join ', '</ScriptBlock></TableColumnItem>
+        <TableColumnItem><PropertyName>PrimaryTestCount</PropertyName></TableColumnItem>
+        <TableColumnItem><PropertyName>TestCount</PropertyName></TableColumnItem>
+        <TableColumnItem><ScriptBlock>([AdoToolkit.Core.Reporting.TestFailures.BuildTestErrorReader]::Line($_)) -replace '[\p{Cc}-[\t\n]]', ' '</ScriptBlock></TableColumnItem>
+      </TableColumnItems></TableRowEntry></TableRowEntries></TableControl>
+    </View>    <View>
       <Name>AdoToolkit.Core.TestRuns.AdoTestBug</Name>
       <ViewSelectedBy><TypeName>AdoToolkit.Core.TestRuns.AdoTestBug</TypeName></ViewSelectedBy>
       <TableControl><TableHeaders>

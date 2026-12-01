@@ -10,8 +10,8 @@ namespace AdoToolkit.Core.Tests.Reporting.TestFailures;
 public sealed class OverviewCardsTests
 {
     [Theory]
-    [InlineData("en-US", "New and recurring", "Most common errors", "Without an open bug", "By group")]
-    [InlineData("fr-CA", "Nouveaux et récurrents", "Erreurs les plus fréquentes", "Sans bogue ouvert", "Par groupe")]
+    [InlineData("en-US", "New and recurring", "Most common errors", "Without an open bug", "Error trend", "By group")]
+    [InlineData("fr-CA", "Nouveaux et récurrents", "Erreurs les plus fréquentes", "Sans bogue ouvert", "Tendance de l’erreur", "Par groupe")]
     public void TheLargeBuildHasEveryCardAfterTheTable(string culture, params string[] headings)
     {
         TestFailureReportModel model = TestFailureReportFixture.Model("large", culture);
@@ -101,13 +101,28 @@ public sealed class OverviewCardsTests
         Assert.Contains("<tr><th scope=\"row\">Tests_FR</th><td class=\"num\">1</td><td class=\"num text-muted\">0</td><td class=\"num\">1</td></tr>", grouped, StringComparison.Ordinal);
     }
 
+    // The errors by trend, those of earlier builds included, and the errors of this build that no
+    // work item names nor any bug of their tests tracks. Without an earlier build, a known issue or
+    // a fixed error, the card is left out.
+    [Fact]
+    public void TheErrorTrendCardCountsEachTrendAndTheErrorsWithoutAKnownIssue()
+    {
+        string panel = Panel(Overview(TestFailureReportFixture.Render("triage")), "Error trend");
+        Assert.Equal(["New 2", "Still failing 2", "Flaky across builds 2", "Fixed 2", "Trend unknown 1", "Without a known issue 1"],
+            Regex.Matches(panel, "<li>(?:<a href=\"#fixed-errors\">)?<span class=\"[^\"]+\">([^<]+)</span>(?:</a>)? <strong>([0-9]+)</strong></li>")
+                .Select(static m => m.Groups[1].Value + " " + m.Groups[2].Value));
+        TestFailureReportModel bare = Model(Failure(1, "A", "Failed A"), Failure(2, "B", "Failed B"));
+        Assert.DoesNotContain("Error trend", TestFailureReportFixture.Render(bare), StringComparison.Ordinal);
+    }
+
     // Each card is left out when it would be empty, and with every card the row of cards.
     [Fact]
     public void ACardThatWouldBeEmptyIsLeftOut()
     {
-        // The failed fixture: a recurring test with an open bug and its own error.
+        // The failed fixture: a recurring test with an open bug and its own error, whose trend the
+        // earlier builds tell.
         string failed = Overview(TestFailureReportFixture.Render("failed"));
-        Assert.Equal(["New and recurring", "Without an open bug"], Regex.Matches(Glance(failed), "<h3>([^<]+)</h3>").Select(static m => m.Groups[1].Value));
+        Assert.Equal(["New and recurring", "Without an open bug", "Error trend"], Regex.Matches(Glance(failed), "<h3>([^<]+)</h3>").Select(static m => m.Groups[1].Value));
         // Every test has an open bug: the card says so and lists none.
         Assert.Contains("<p class=\"glance-note\">0 of 1 tests</p></div>", Panel(failed, "Without an open bug"), StringComparison.Ordinal);
         Assert.DoesNotContain("<li><span class=\"trend trend-none\">", failed, StringComparison.Ordinal);

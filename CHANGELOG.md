@@ -6,6 +6,45 @@ notes, which list every change, the validation evidence and the known limitation
 section of a version also opens the text of its
 [GitHub release](https://github.com/JosephGibson/Ado_tools/releases).
 
+## 0.13.0 - 2026-11-30
+
+### Added
+
+- `reporting.groupLanguages` names the English and the French groups of attempts by their stage, job, job instance or run names, so that By error joins the two wordings of one error when MSTest writes English in both stages.
+- `reporting.knownIssues` names the work item that tracks an error of the failed-test report, by its error signatures or by patterns, for each collection.
+- Four built-in generic rules: Network timeout, Connection reset, Secure connection failed and Database unavailable, for the environment failures of Windows, .NET, Chromium and SQL Server's client.
+- `Get-AdoBuildTestFailure` reads the work items of `reporting.knownIssues` for the connection's collection with the bugs, closed ones included, into the new `KnownIssues` of the set, and each bug has its `Tags` and `ClosedDate`.
+- The failed-test report gives each error its trend over the builds of the history, New, Still failing, Flaky across builds, Fixed or Trend unknown, and its known issue, from `reporting.knownIssues`, a signature in a work item's title or tags, or the open bugs of its tests; By error lists the errors of earlier builds that the build is without as Fixed errors, and the Overview counts errors by trend.
+- The CSV file of `Export-AdoBuildTestFailure -Format Csv` has three more columns, of the test's primary error: `Error signature`, `Known issues` and `Error trend`.
+- `Get-AdoBuildTestError` lists the errors of a set from `Get-AdoBuildTestFailure` as objects, in the order of the report's By error view, then the errors of earlier builds that the build is without, each with its signatures, its tests, the work items that name it and its trend; it sends no request.
+
+### Changed
+
+- By error tells apart an error that only the frame of the test's own code identifies by the method that declares that frame, so an async method's state machine and the lambdas and local functions written in it count as that method, whatever names the compiler gave them.
+- By error reads a setup or cleanup failure of MSTest or NUnit by the error it wraps, so one error in a test and in its setups is one group, with the method that failed in Values.
+- Error rules read every inner exception, in the forms of MSTest, NUnit, xUnit and .NET, and the call-log entry that a Playwright call waited for.
+- By error reads an exception that only holds others, such as `One or more errors occurred.` or NUnit's `Multiple failures or warnings in test:`, by the first error it holds.
+- By error reads an MSTest `Assert.AreEqual` whose values span several lines by its whole expected value.
+- The built-in WebDriverSession rule comes first and recognizes Selenium's failed request to the browser driver and a driver that exits before it starts, so a dead driver no longer joins an application that is down.
+- By error treats a hexadecimal ID after an underscore, a drive path with forward slashes and a time followed by AM or PM as values, and keys an exception's type alike whatever the space before its colon.
+- By error tells apart assertions whose expected value says nothing, a number, true, false, null, which MSTest writes `(null)`, or nothing, by the assertion as MSTest 4 and NUnit 4 write it, else by the place where the test failed.
+- By error tells apart more of the runtime's own messages by the place where the test failed, such as `Sequence contains no elements`, `The given key was not present in the dictionary.` and `The operation has timed out.`.
+- The history of a failed-test set keeps, for each earlier error of a test, where in the test's own code it was thrown, from the stack trace that the result listing sends, and it keeps the errors of the tests that do not fail in this build.
+
+### Fixed
+
+- A failed-test retrieval no longer fails on a result listing page larger than 16 KB whose early error message is an object or an array rather than text.
+- In By error, the common frame of a group's tests shows a constructor with its type, such as `CheckoutPage..ctor()`, rather than `.ctor()` alone.
+- A test whose automated name is free text with a number in its first word, such as `1.2 Login works` or `v1.2 Login works`, keeps its whole name in the report instead of `2 Login works`.
+- `Get-AdoBuildFailure -IncludeWarnings` keeps a failed job or stage whose only task below it succeeded with issues, beside that task, where it used to list the task alone.
+- A timeline record piped to `Save-AdoBuildLog` saves its log from the project of its build, not from the connection's default project; the records of `Get-AdoBuildTimeline` now name that project.
+- A read is tried again when the server closes the connection after the request and before its answer, as an application pool recycle does, instead of failing the command.
+- `Update-AdoToolkit` waits and tries again when a scanner or an indexer still holds a file of the new version as it moves into place, instead of failing the update.
+- The getting-started guide names every parameter of a signed installation: `-CertificateThumbprint` with `-TimestampServer` or `-NoTimestamp` to sign, then `-ExpectedThumbprint` to install.
+- `Export-AdoBuildTestFailure` reports a set made by hand whose build definition has no ID as incomplete input, and goes on to the next set.
+
+Details: [release notes](docs/release-0.13.0.md)
+
 ## 0.12.5 - 2026-10-08
 
 ### Added
@@ -33,7 +72,7 @@ Details: [release notes](docs/release-0.12.5.md)
 - The failed-test report reads the error of every failed attempt: By error makes a group of each error that a test had, lists the test under its primary error and greyed under its other errors, joins the English and French wordings of one error, and sets generic errors, such as a server that does not respond, apart under a heading of their own.
 - In the Overview of the failed-test report, Most common errors counts every test that had an error in any failed attempt and leaves generic errors out, and a new Generic errors card counts the tests that had one; in Open bugs, Same error, not linked counts each test once.
 
-Details: [release notes](docs/release-0.12.0.md)
+Details: [release notes](docs/archive/release-0.12.0.md)
 
 ## 0.11.5 - 2026-10-05
 

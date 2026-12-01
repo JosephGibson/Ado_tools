@@ -26,6 +26,10 @@ Describe 'tools/guard-git.ps1' {
             'echo `' + $git + ' push`'
             'if true; then ' + $git + ' push; fi'
             'if false; then true; elif ' + $git + ' push; then true; fi'
+            'if ' + $git + ' diff --quiet; then echo clean; else ' + $git + ' stash; fi'
+            'if true; then true; else ' + $git + ' commit -am wip; fi'
+            # The parser reads the shell word else as a command name, as it does then and elif.
+            'echo clean; else ' + $git + ' stash'
             'eval "' + $git + ' push"'
             'exec ' + $git + ' push'
         )
@@ -85,6 +89,8 @@ Describe 'tools/guard-readonly.ps1' {
             'git diff'
             'git diff --name-status --no-renames origin/main...HEAD -- tools/dev.ps1'
             'git diff HEAD -- "docs/commands/en-US/Get-Sample.md"'
+            # Two dots in a revision range are no path out of the working tree.
+            'git diff main..HEAD -- tools/dev.ps1'
             "pwsh -NoProfile -File .\tools\dev.ps1 find -Query 'Get-Sample' -Limit 10"
             # A quoted query is data for the script.
             "pwsh -NoProfile -File ./tools/dev.ps1 find -Query 'a; b | c'"
@@ -94,6 +100,16 @@ Describe 'tools/guard-readonly.ps1' {
             'git diff --output=diff.txt'
             'git diff --ext-diff'
             'git diff --no-index one.txt two.txt'
+            # A path outside the working tree makes Git compare files as --no-index does.
+            'git diff /dev/null .env'
+            'git diff /dev/null C:/Users/example/.ssh/id_ed25519'
+            'git diff -- ../outside.txt tools/dev.ps1'
+            'git diff NUL .env.local'
+            # The shell expands ~ to the home folder, and a path from the root is written without a root.
+            'git diff ~/.ssh/id_ed25519 tools/dev.ps1'
+            'git diff HEAD -- C:/Projects/Example/tools/dev.ps1'
+            # An empty word stops nothing: the words after it are still read.
+            "git diff --line-prefix '' --output=AGENTS.md"
             'git -C . diff'
             'git diff; git status'
             'git diff | Out-File diff.txt'
@@ -119,6 +135,8 @@ Describe 'tools/guard-readonly.ps1' {
         $payload = { param([string] $Command) @{ tool_input = @{ command = $Command } } | ConvertTo-Json -Compress }
 
         Get-ReadOnlyGuardReason -Payload (& $payload 'git status') | Should -BeLike 'Blocked by tools/guard-readonly.ps1:*'
+        # The reason says how a path is written, since an absolute path inside the tree is refused too.
+        Get-ReadOnlyGuardReason -Payload (& $payload 'git diff HEAD -- C:/Projects/Example/tools/dev.ps1') | Should -BeLike '*names each path from the repository root*'
         Get-ReadOnlyGuardReason -Payload (& $payload 'git diff') | Should -BeNullOrEmpty
         foreach ($other in @('', ' ', '{not json', '{}', '{"tool_input":{}}', (& $payload ''))) {
             Get-ReadOnlyGuardReason -Payload $other | Should -BeNullOrEmpty -Because "'$other' names no command to block"
@@ -134,6 +152,24 @@ Describe 'tools/guard-readonly.ps1' {
     }
 }
 
+Describe '.claude/settings.json' {
+    BeforeAll {
+        . (Join-Path $PSScriptRoot '..\dev.ps1')
+        $root = Join-Path $PSScriptRoot '..\..'
+    }
+
+    # What discovery hides as sensitive, Claude Code may neither read nor edit, and Git ignores every
+    # .env name: one list, so that Read, Edit and a commit all leave out what discovery hides. A shell
+    # command can still name such a file; the hooks are no sandbox.
+    It 'denies reading and editing every name that discovery hides, and ignores every .env name' {
+        $deny = @((Get-Content -LiteralPath (Join-Path $root '.claude\settings.json') -Raw | ConvertFrom-Json).permissions.deny)
+        foreach ($glob in $script:SensitiveFileGlobs) {
+            $deny | Should -Contain "Read(/**/$glob)" -Because "discovery hides $glob"
+            $deny | Should -Contain "Edit(/**/$glob)" -Because "discovery hides $glob"
+        }
+        @(Get-Content -LiteralPath (Join-Path $root '.gitignore') | ForEach-Object { $_.Trim() }) | Should -Contain '.env*'
+    }
+}
 Describe 'tools/validate-edit.ps1' {
     BeforeAll {
         . (Join-Path $PSScriptRoot '..\dev.ps1')

@@ -63,6 +63,25 @@ internal static partial class ErrorClusters
         // A member's values for the varying slots, in line order.
         internal IReadOnlyList<string> ValuesOf(Member member) =>
             [.. member.Parts.Where(part => part.Slot >= 0 && Varying.Contains(part.Slot)).Select(static part => part.Text)];
+
+        // The open bugs of the tests whose primary error the cluster's is, each with how many of them
+        // it tracks, the bug that tracks most of them first.
+        internal IReadOnlyList<(AdoTestBug Bug, int Tests)> Tracked() =>
+            [.. KnownIssueMatcher.Tracked(Members.Where(static member => member.IsPrimary).Select(static member => member.Failure))
+                .OrderByDescending(static item => item.Tests).ThenBy(static item => item.Bug.Id)];
+
+        // The most frequent value of each varying slot, in line order, with how many tests had it,
+        // when two tests or more share it: the element that most of a rule's tests waited for. A
+        // cluster whose tests show different layouts has their whole lines as values.
+        internal IReadOnlyList<(string Value, int Count)> CommonValues()
+        {
+            if (Members.Count < 2) return [];
+            IEnumerable<IEnumerable<string?>> slots = SingleLayout
+                ? Representative.Parts.Where(part => part.Slot >= 0 && Varying.Contains(part.Slot))
+                    .Select(part => Members.Select(member => member.Parts.FirstOrDefault(other => other.Slot == part.Slot)?.Text))
+                : [Members.Select(static member => member.Entry?.Latest.Form.Line)];
+            return [.. slots.Select(static values => MostCommon(values)).Where(static best => best.Count >= 2).Select(static best => (best.Value!, best.Count))];
+        }
     }
 
     // The clusters of a report: specific errors, by the tests whose primary error they are, then by
@@ -156,11 +175,13 @@ internal static partial class ErrorClusters
 
     // Type and method of a frame, without the namespace: Pages.CheckoutPage.Submit becomes
     // CheckoutPage.Submit(), and an async state machine's <SubmitAsync>d__4.MoveNext becomes SubmitAsync.
+    // A constructor's name, .ctor or .cctor, starts with a dot of its own, so its type stays.
     internal static string ShortFrame(string method)
     {
         ArgumentNullException.ThrowIfNull(method);
         string name = AsyncStateMachine().Replace(method, ".${name}");
         int last = name.LastIndexOf('.');
+        if (last > 0 && name[last - 1] == '.') last--;
         int previous = last > 0 ? name.LastIndexOf('.', last - 1) : -1;
         return name[(previous + 1)..] + "()";
     }

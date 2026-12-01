@@ -1,0 +1,1228 @@
+{
+  "description": "Synthetic corpus for the By error symptoms of the 0.13.0 plan. Every application text, name, host and ID is invented; framework texts follow the forms read from the packages and runtimes that the plan names. Nothing here comes from work data.",
+  "reading": {
+    "scenario": "One build. Its attempts are classified together, with the built-in rules only.",
+    "test": "Attempts that share a test name are the attempts of one test, numbered in the order listed, each with outcome Failed.",
+    "run": "The test run of the attempt. A run with a stage name makes a pipeline group; a scenario whose runs have no stage name is not grouped.",
+    "expect": "The group a reader wants; equal values in one scenario mean one group.",
+    "generic": "Whether the attempt is wanted under Generic errors.",
+    "symptom": "S1 a generic error left specific, S2 one cause split, S3 unrelated causes merged, C a control that no fix may change.",
+    "fix": "The fix of the plan (C-1 to C-10) that brings the attempt to its wanted group; null when it is already there.",
+    "today": "What ErrorClassifier.Classify gave at eecbfe6: the class number within its scenario, whether the class is generic, and the rule that named it."
+  },
+  "measured": {
+    "commit": "eecbfe6",
+    "attempts": 72,
+    "wantedGroups": 45,
+    "groups": 53,
+    "causesSplit": 13,
+    "extraGroups": 21,
+    "mixedGroups": 12,
+    "causesHidden": 13,
+    "genericMissed": 16,
+    "genericWrong": 0
+  },
+  "scenarios": [
+    {
+      "name": "ungrouped",
+      "note": "A build whose runs carry no stage or job names.",
+      "runs": [
+        {
+          "id": 1,
+          "name": "UI tests",
+          "stage": null
+        }
+      ],
+      "attempts": [
+        {
+          "id": "p1-1",
+          "symptom": "C",
+          "fix": null,
+          "expect": "PlaywrightTimeout",
+          "generic": true,
+          "test": "Shop.Tests.CartTests.AddItem",
+          "run": 1,
+          "message": "Test method Shop.Tests.CartTests.AddItem threw exception: \r\nSystem.TimeoutException: Timeout 30000ms exceeded.\nCall log:\n  - waiting for Locator(\"#add-to-cart\")",
+          "trace": "   at Shop.Pages.CartPage.Add() in C:\\a\\1\\s\\tests\\CartPage.cs:line 27\r\n   at Shop.Tests.CartTests.AddItem() in C:\\a\\1\\s\\tests\\CartTests.cs:line 34",
+          "today": {
+            "group": 0,
+            "generic": true,
+            "rule": "PlaywrightTimeout"
+          }
+        },
+        {
+          "id": "p1-2",
+          "symptom": "S1",
+          "fix": "C-1",
+          "expect": "PlaywrightTimeout",
+          "generic": true,
+          "test": "Shop.Tests.CheckoutTests.Pay",
+          "run": 1,
+          "message": "Initialization method Shop.Tests.CheckoutTests.Init threw exception. System.TimeoutException: Timeout 30000ms exceeded.\nCall log:\n  - navigating to \"https://shop.example.test/login\", waiting until \"load\".",
+          "trace": "   at Shop.Pages.LoginPage.Open() in C:\\a\\1\\s\\tests\\LoginPage.cs:line 27\r\n   at Shop.Tests.CheckoutTests.Init() in C:\\a\\1\\s\\tests\\CheckoutTests.cs:line 34",
+          "today": {
+            "group": 1,
+            "generic": false,
+            "rule": null
+          }
+        },
+        {
+          "id": "p1-3",
+          "symptom": "S1",
+          "fix": "C-1",
+          "expect": "PlaywrightTimeout",
+          "generic": true,
+          "test": "Shop.Tests.SearchTests.Find",
+          "run": 1,
+          "message": "Initialization method Shop.Tests.SearchTests.Init threw exception. System.TimeoutException: Timeout 30000ms exceeded.\nCall log:\n  - navigating to \"https://shop.example.test/login\", waiting until \"load\".",
+          "trace": "   at Shop.Pages.LoginPage.Open() in C:\\a\\1\\s\\tests\\LoginPage.cs:line 27\r\n   at Shop.Tests.SearchTests.Init() in C:\\a\\1\\s\\tests\\SearchTests.cs:line 34",
+          "today": {
+            "group": 2,
+            "generic": false,
+            "rule": null
+          }
+        },
+        {
+          "id": "p1-4",
+          "symptom": "S1",
+          "fix": "C-1",
+          "expect": "PlaywrightTimeout",
+          "generic": true,
+          "test": "Shop.Tests.ProfileTests.Rename",
+          "run": 1,
+          "message": "SetUp : System.TimeoutException : Timeout 30000ms exceeded.\nCall log:\n  - waiting for Locator(\"#username\")",
+          "trace": "   at Shop.Pages.LoginPage.Open() in C:\\a\\1\\s\\tests\\LoginPage.cs:line 27\r\n   at Shop.Tests.ProfileTests.SetUp() in C:\\a\\1\\s\\tests\\ProfileTests.cs:line 34",
+          "today": {
+            "group": 3,
+            "generic": false,
+            "rule": null
+          }
+        },
+        {
+          "id": "p1-5",
+          "symptom": "C",
+          "fix": null,
+          "expect": "PlaywrightTimeout",
+          "generic": true,
+          "test": "Shop.Tests.ProfileTests.Avatar",
+          "run": 1,
+          "message": "System.TimeoutException : Timeout 30000ms exceeded.\nCall log:\n  - waiting for Locator(\"#avatar\")",
+          "trace": "   at Shop.Pages.ProfilePage.Upload() in C:\\a\\1\\s\\tests\\ProfilePage.cs:line 27\r\n   at Shop.Tests.ProfileTests.Avatar() in C:\\a\\1\\s\\tests\\ProfileTests.cs:line 34",
+          "today": {
+            "group": 0,
+            "generic": true,
+            "rule": "PlaywrightTimeout"
+          }
+        },
+        {
+          "id": "p1-6",
+          "symptom": "C",
+          "fix": null,
+          "expect": "WebDriverSession",
+          "generic": true,
+          "test": "Shop.Tests.OrderTests.Open",
+          "run": 1,
+          "message": "Test method Shop.Tests.OrderTests.Open threw exception: \r\nOpenQA.Selenium.WebDriverException: session not created: browser failed to start",
+          "trace": "   at Shop.Drivers.Browser.Start() in C:\\a\\1\\s\\tests\\Browser.cs:line 27\r\n   at Shop.Tests.OrderTests.Open() in C:\\a\\1\\s\\tests\\OrderTests.cs:line 34",
+          "today": {
+            "group": 4,
+            "generic": true,
+            "rule": "WebDriverSession"
+          }
+        },
+        {
+          "id": "p1-7",
+          "symptom": "S1",
+          "fix": "C-1",
+          "expect": "WebDriverSession",
+          "generic": true,
+          "test": "Shop.Tests.OrderTests.List",
+          "run": 1,
+          "message": "Class Initialization method Shop.Tests.OrderTests.ClassInit threw exception. OpenQA.Selenium.WebDriverException: session not created: browser failed to start.",
+          "trace": "   at Shop.Drivers.Browser.Start() in C:\\a\\1\\s\\tests\\Browser.cs:line 27\r\n   at Shop.Tests.OrderTests.ClassInit() in C:\\a\\1\\s\\tests\\OrderTests.cs:line 34",
+          "today": {
+            "group": 5,
+            "generic": false,
+            "rule": null
+          }
+        },
+        {
+          "id": "p1-8",
+          "symptom": "S1",
+          "fix": "C-1",
+          "expect": "WebDriverSession",
+          "generic": true,
+          "test": "Shop.Tests.ReturnTests.Create",
+          "run": 1,
+          "message": "Class Initialization method Shop.Tests.ReturnTests.ClassInit threw exception. OpenQA.Selenium.WebDriverException: invalid session id.",
+          "trace": "   at Shop.Drivers.Browser.Start() in C:\\a\\1\\s\\tests\\Browser.cs:line 27\r\n   at Shop.Tests.ReturnTests.ClassInit() in C:\\a\\1\\s\\tests\\ReturnTests.cs:line 34",
+          "today": {
+            "group": 6,
+            "generic": false,
+            "rule": null
+          }
+        },
+        {
+          "id": "p1-9",
+          "symptom": "S1",
+          "fix": "C-1",
+          "expect": "WebDriverSession",
+          "generic": true,
+          "test": "Shop.Tests.InvoiceTests.Print",
+          "run": 1,
+          "message": "OneTimeSetUp: OpenQA.Selenium.WebDriverException : session not created: browser failed to start",
+          "trace": "   at Shop.Drivers.Browser.Start() in C:\\a\\1\\s\\tests\\Browser.cs:line 27\r\n   at Shop.Tests.InvoiceTests.OneTimeSetUp() in C:\\a\\1\\s\\tests\\InvoiceTests.cs:line 34",
+          "today": {
+            "group": 7,
+            "generic": false,
+            "rule": null
+          }
+        },
+        {
+          "id": "p16-1",
+          "symptom": "S3",
+          "fix": "C-3",
+          "expect": "WebDriverSession",
+          "generic": true,
+          "test": "Shop.Tests.OrderTests.Pay",
+          "run": 1,
+          "message": "Test method Shop.Tests.OrderTests.Pay threw exception: \r\nOpenQA.Selenium.WebDriverException: An unknown exception was encountered sending an HTTP request to the remote WebDriver server for URL http://localhost:51234/session/2f1c9a7e44b0d3a6/url. The exception message was: No connection could be made because the target machine actively refused it. (localhost:51234)",
+          "trace": "   at Shop.Pages.OrderPage.Pay() in C:\\a\\1\\s\\tests\\OrderPage.cs:line 27\r\n   at Shop.Tests.OrderTests.Pay() in C:\\a\\1\\s\\tests\\OrderTests.cs:line 34",
+          "today": {
+            "group": 8,
+            "generic": true,
+            "rule": "ConnectionRefused"
+          }
+        },
+        {
+          "id": "p2-1",
+          "symptom": "C",
+          "fix": null,
+          "expect": "ConnectionRefused",
+          "generic": true,
+          "test": "Shop.Tests.ApiTests.Health",
+          "run": 1,
+          "message": "Test method Shop.Tests.ApiTests.Health threw exception: \r\nSystem.Net.Http.HttpRequestException: No connection could be made because the target machine actively refused it. (shop.example.test:443)",
+          "trace": "   at Shop.Api.Client.Get() in C:\\a\\1\\s\\tests\\Client.cs:line 27\r\n   at Shop.Tests.ApiTests.Health() in C:\\a\\1\\s\\tests\\ApiTests.cs:line 34",
+          "today": {
+            "group": 8,
+            "generic": true,
+            "rule": "ConnectionRefused"
+          }
+        },
+        {
+          "id": "p2-2",
+          "symptom": "S1",
+          "fix": "C-2",
+          "expect": "ConnectionRefused",
+          "generic": true,
+          "test": "Shop.Tests.ApiTests.Stock",
+          "run": 1,
+          "message": "System.Net.Http.HttpRequestException : An error occurred while sending the request.\n  ----> System.Net.WebException : Unable to connect to the remote server\n  ----> System.Net.Sockets.SocketException : No connection could be made because the target machine actively refused it 10.0.0.5:443",
+          "trace": "   at Shop.Api.Client.Get() in C:\\a\\1\\s\\tests\\Client.cs:line 27\r\n   at Shop.Tests.ApiTests.Stock() in C:\\a\\1\\s\\tests\\ApiTests.cs:line 34",
+          "today": {
+            "group": 9,
+            "generic": false,
+            "rule": null
+          }
+        },
+        {
+          "id": "p2-3",
+          "symptom": "S1",
+          "fix": "C-2",
+          "expect": "ConnectionRefused",
+          "generic": true,
+          "test": "Shop.Tests.ApiTests.Prices",
+          "run": 1,
+          "message": "System.Net.Http.HttpRequestException : An error occurred while sending the request.\n---- System.Net.WebException : Unable to connect to the remote server\n-------- System.Net.Sockets.SocketException : No connection could be made because the target machine actively refused it 10.0.0.5:443",
+          "trace": "   at Shop.Api.Client.Get() in C:\\a\\1\\s\\tests\\Client.cs:line 27\r\n   at Shop.Tests.ApiTests.Prices() in C:\\a\\1\\s\\tests\\ApiTests.cs:line 34",
+          "today": {
+            "group": 9,
+            "generic": false,
+            "rule": null
+          }
+        },
+        {
+          "id": "p2-4",
+          "symptom": "C",
+          "fix": null,
+          "expect": "ConnectionRefused",
+          "generic": true,
+          "test": "Shop.Tests.ApiTests.Orders",
+          "run": 1,
+          "message": "Test method Shop.Tests.ApiTests.Orders threw exception: \r\nSystem.Net.Http.HttpRequestException: An error occurred while sending the request. ---> System.Net.WebException: Unable to connect to the remote server ---> System.Net.Sockets.SocketException: No connection could be made because the target machine actively refused it 10.0.0.5:443",
+          "trace": "   at Shop.Api.Client.Get() in C:\\a\\1\\s\\tests\\Client.cs:line 27\r\n   at Shop.Tests.ApiTests.Orders() in C:\\a\\1\\s\\tests\\ApiTests.cs:line 34",
+          "today": {
+            "group": 8,
+            "generic": true,
+            "rule": "ConnectionRefused"
+          }
+        },
+        {
+          "id": "p2-5",
+          "symptom": "S1",
+          "fix": "C-2",
+          "expect": "NameResolution",
+          "generic": true,
+          "test": "Shop.Tests.ApiTests.Catalog",
+          "run": 1,
+          "message": "System.Net.Http.HttpRequestException : An error occurred while sending the request.\n  ----> System.Net.WebException : The remote name could not be resolved: 'api.example.test'",
+          "trace": "   at Shop.Api.Client.Get() in C:\\a\\1\\s\\tests\\Client.cs:line 27\r\n   at Shop.Tests.ApiTests.Catalog() in C:\\a\\1\\s\\tests\\ApiTests.cs:line 34",
+          "today": {
+            "group": 9,
+            "generic": false,
+            "rule": null
+          }
+        },
+        {
+          "id": "p3-1",
+          "symptom": "S1",
+          "fix": "C-4",
+          "expect": "NetworkTimeout",
+          "generic": true,
+          "test": "Shop.Tests.ApiTests.Search",
+          "run": 1,
+          "message": "Test method Shop.Tests.ApiTests.Search threw exception: \r\nSystem.Net.Http.HttpRequestException: A connection attempt failed because the connected party did not properly respond after a period of time, or established connection failed because connected host has failed to respond. (shop.example.test:443)",
+          "trace": "   at Shop.Api.Client.Get() in C:\\a\\1\\s\\tests\\Client.cs:line 27\r\n   at Shop.Tests.ApiTests.Search() in C:\\a\\1\\s\\tests\\ApiTests.cs:line 34",
+          "today": {
+            "group": 10,
+            "generic": false,
+            "rule": null
+          }
+        },
+        {
+          "id": "p3-2",
+          "symptom": "S1",
+          "fix": "C-4",
+          "expect": "NetworkTimeout",
+          "generic": true,
+          "test": "Shop.Tests.ApiTests.Export",
+          "run": 1,
+          "message": "Test method Shop.Tests.ApiTests.Export threw exception: \r\nSystem.Threading.Tasks.TaskCanceledException: The request was canceled due to the configured HttpClient.Timeout of 100 seconds elapsing.",
+          "trace": "   at Shop.Api.Client.Get() in C:\\a\\1\\s\\tests\\Client.cs:line 27\r\n   at Shop.Tests.ApiTests.Export() in C:\\a\\1\\s\\tests\\ApiTests.cs:line 34",
+          "today": {
+            "group": 11,
+            "generic": false,
+            "rule": null
+          }
+        },
+        {
+          "id": "p3-3",
+          "symptom": "S1",
+          "fix": "C-4",
+          "expect": "ConnectionReset",
+          "generic": true,
+          "test": "Shop.Tests.ApiTests.Upload",
+          "run": 1,
+          "message": "Test method Shop.Tests.ApiTests.Upload threw exception: \r\nSystem.Net.Http.HttpRequestException: An error occurred while sending the request. ---> System.Net.Sockets.SocketException: An existing connection was forcibly closed by the remote host",
+          "trace": "   at Shop.Api.Client.Post() in C:\\a\\1\\s\\tests\\Client.cs:line 27\r\n   at Shop.Tests.ApiTests.Upload() in C:\\a\\1\\s\\tests\\ApiTests.cs:line 34",
+          "today": {
+            "group": 12,
+            "generic": false,
+            "rule": null
+          }
+        },
+        {
+          "id": "p3-4",
+          "symptom": "S1",
+          "fix": "C-4",
+          "expect": "ConnectionReset",
+          "generic": true,
+          "test": "Shop.Tests.ApiTests.Download",
+          "run": 1,
+          "message": "System.Net.WebException : The underlying connection was closed: An unexpected error occurred on a receive.",
+          "trace": "   at Shop.Api.Client.Get() in C:\\a\\1\\s\\tests\\Client.cs:line 27\r\n   at Shop.Tests.ApiTests.Download() in C:\\a\\1\\s\\tests\\ApiTests.cs:line 34",
+          "today": {
+            "group": 13,
+            "generic": false,
+            "rule": null
+          }
+        },
+        {
+          "id": "p3-5",
+          "symptom": "S1",
+          "fix": "C-4",
+          "expect": "TlsFailure",
+          "generic": true,
+          "test": "Shop.Tests.ApiTests.Login",
+          "run": 1,
+          "message": "Test method Shop.Tests.ApiTests.Login threw exception: \r\nSystem.Net.Http.HttpRequestException: The SSL connection could not be established, see inner exception.",
+          "trace": "   at Shop.Api.Client.Post() in C:\\a\\1\\s\\tests\\Client.cs:line 27\r\n   at Shop.Tests.ApiTests.Login() in C:\\a\\1\\s\\tests\\ApiTests.cs:line 34",
+          "today": {
+            "group": 14,
+            "generic": false,
+            "rule": null
+          }
+        },
+        {
+          "id": "p3-6",
+          "symptom": "S1",
+          "fix": "C-4",
+          "expect": "DatabaseUnavailable",
+          "generic": true,
+          "test": "Shop.Tests.DataTests.Seed",
+          "run": 1,
+          "message": "Test method Shop.Tests.DataTests.Seed threw exception: \r\nMicrosoft.Data.SqlClient.SqlException: A network-related or instance-specific error occurred while establishing a connection to SQL Server. The server was not found or was not accessible. Verify that the instance name is correct and that SQL Server is configured to allow remote connections.",
+          "trace": "   at Shop.Data.Seeder.Run() in C:\\a\\1\\s\\tests\\Seeder.cs:line 27\r\n   at Shop.Tests.DataTests.Seed() in C:\\a\\1\\s\\tests\\DataTests.cs:line 34",
+          "today": {
+            "group": 15,
+            "generic": false,
+            "rule": null
+          }
+        },
+        {
+          "id": "p3-7",
+          "symptom": "S1",
+          "fix": "C-4",
+          "expect": "DatabaseUnavailable",
+          "generic": true,
+          "test": "Shop.Tests.DataTests.Reset",
+          "run": 1,
+          "message": "Class Initialization method Shop.Tests.DataTests.ClassInit threw exception. Microsoft.Data.SqlClient.SqlException: Connection Timeout Expired.  The timeout period elapsed during the post-login phase.  The connection could have timed out while waiting for server to complete the login process and respond; Or it could have timed out while attempting to create multiple active connections..",
+          "trace": "   at Shop.Data.Seeder.Run() in C:\\a\\1\\s\\tests\\Seeder.cs:line 27\r\n   at Shop.Tests.DataTests.ClassInit() in C:\\a\\1\\s\\tests\\DataTests.cs:line 34",
+          "today": {
+            "group": 16,
+            "generic": false,
+            "rule": null
+          }
+        },
+        {
+          "id": "p6-1",
+          "symptom": "S2",
+          "fix": "C-1",
+          "expect": "SignInRefused",
+          "generic": false,
+          "test": "Shop.Tests.AccountTests.ChangeEmail",
+          "run": 1,
+          "message": "Test method Shop.Tests.AccountTests.ChangeEmail threw exception: \r\nSystem.InvalidOperationException: Sign-in was refused for the test account",
+          "trace": "   at Shop.Pages.LoginPage.SignIn() in C:\\a\\1\\s\\tests\\LoginPage.cs:line 27\r\n   at Shop.Tests.AccountTests.ChangeEmail() in C:\\a\\1\\s\\tests\\AccountTests.cs:line 34",
+          "today": {
+            "group": 17,
+            "generic": false,
+            "rule": null
+          }
+        },
+        {
+          "id": "p6-2",
+          "symptom": "S2",
+          "fix": "C-1",
+          "expect": "SignInRefused",
+          "generic": false,
+          "test": "Shop.Tests.AccountTests.Close",
+          "run": 1,
+          "message": "Initialization method Shop.Tests.AccountTests.Init threw exception. System.InvalidOperationException: Sign-in was refused for the test account.",
+          "trace": "   at Shop.Pages.LoginPage.SignIn() in C:\\a\\1\\s\\tests\\LoginPage.cs:line 27\r\n   at Shop.Tests.AccountTests.Init() in C:\\a\\1\\s\\tests\\AccountTests.cs:line 34",
+          "today": {
+            "group": 18,
+            "generic": false,
+            "rule": null
+          }
+        },
+        {
+          "id": "p6-3",
+          "symptom": "S2",
+          "fix": "C-1",
+          "expect": "SignInRefused",
+          "generic": false,
+          "test": "Shop.Tests.WishlistTests.Add",
+          "run": 1,
+          "message": "Initialization method Shop.Tests.WishlistTests.Init threw exception. System.InvalidOperationException: Sign-in was refused for the test account.",
+          "trace": "   at Shop.Pages.LoginPage.SignIn() in C:\\a\\1\\s\\tests\\LoginPage.cs:line 27\r\n   at Shop.Tests.WishlistTests.Init() in C:\\a\\1\\s\\tests\\WishlistTests.cs:line 34",
+          "today": {
+            "group": 19,
+            "generic": false,
+            "rule": null
+          }
+        },
+        {
+          "id": "p6-4",
+          "symptom": "S2",
+          "fix": "C-1",
+          "expect": "SignInRefused",
+          "generic": false,
+          "test": "Shop.Tests.AddressTests.Edit",
+          "run": 1,
+          "message": "SetUp : System.InvalidOperationException : Sign-in was refused for the test account",
+          "trace": "   at Shop.Pages.LoginPage.SignIn() in C:\\a\\1\\s\\tests\\LoginPage.cs:line 27\r\n   at Shop.Tests.AddressTests.SetUp() in C:\\a\\1\\s\\tests\\AddressTests.cs:line 34",
+          "today": {
+            "group": 20,
+            "generic": false,
+            "rule": null
+          }
+        },
+        {
+          "id": "p7-1",
+          "symptom": "S2",
+          "fix": "C-5",
+          "expect": "SignInRefused",
+          "generic": false,
+          "test": "Shop.Tests.AddressTests.Remove",
+          "run": 1,
+          "message": "System.InvalidOperationException : Sign-in was refused for the test account",
+          "trace": "   at Shop.Pages.LoginPage.SignIn() in C:\\a\\1\\s\\tests\\LoginPage.cs:line 27\r\n   at Shop.Tests.AddressTests.Remove() in C:\\a\\1\\s\\tests\\AddressTests.cs:line 34",
+          "today": {
+            "group": 21,
+            "generic": false,
+            "rule": null
+          }
+        },
+        {
+          "id": "p8-1",
+          "symptom": "S2",
+          "fix": "C-5",
+          "expect": "OrderNotFound",
+          "generic": false,
+          "test": "Shop.Tests.OrderTests.Cancel",
+          "run": 1,
+          "message": "Test method Shop.Tests.OrderTests.Cancel threw exception: \r\nSystem.InvalidOperationException: Order ord_8f3a2b1c was not found",
+          "trace": "   at Shop.Pages.OrderPage.Find() in C:\\a\\1\\s\\tests\\OrderPage.cs:line 27\r\n   at Shop.Tests.OrderTests.Cancel() in C:\\a\\1\\s\\tests\\OrderTests.cs:line 34",
+          "today": {
+            "group": 22,
+            "generic": false,
+            "rule": null
+          }
+        },
+        {
+          "id": "p8-2",
+          "symptom": "S2",
+          "fix": "C-5",
+          "expect": "OrderNotFound",
+          "generic": false,
+          "test": "Shop.Tests.OrderTests.Refund",
+          "run": 1,
+          "message": "Test method Shop.Tests.OrderTests.Refund threw exception: \r\nSystem.InvalidOperationException: Order ord_c41d9e07 was not found",
+          "trace": "   at Shop.Pages.OrderPage.Find() in C:\\a\\1\\s\\tests\\OrderPage.cs:line 27\r\n   at Shop.Tests.OrderTests.Refund() in C:\\a\\1\\s\\tests\\OrderTests.cs:line 34",
+          "today": {
+            "group": 23,
+            "generic": false,
+            "rule": null
+          }
+        },
+        {
+          "id": "p8-3",
+          "symptom": "S2",
+          "fix": "C-5",
+          "expect": "SeedFileMissing",
+          "generic": false,
+          "test": "Shop.Tests.DataTests.Load",
+          "run": 1,
+          "message": "Test method Shop.Tests.DataTests.Load threw exception: \r\nSystem.IO.FileNotFoundException: Could not find file 'C:/agent/_work/3/s/data/seed.json'.",
+          "trace": "   at Shop.Data.Seeder.Load() in C:\\a\\1\\s\\tests\\Seeder.cs:line 27\r\n   at Shop.Tests.DataTests.Load() in C:\\a\\1\\s\\tests\\DataTests.cs:line 34",
+          "today": {
+            "group": 24,
+            "generic": false,
+            "rule": null
+          }
+        },
+        {
+          "id": "p8-4",
+          "symptom": "S2",
+          "fix": "C-5",
+          "expect": "SeedFileMissing",
+          "generic": false,
+          "test": "Shop.Tests.DataTests.Verify",
+          "run": 1,
+          "message": "Test method Shop.Tests.DataTests.Verify threw exception: \r\nSystem.IO.FileNotFoundException: Could not find file 'D:/b/w/12/s/data/seed.json'.",
+          "trace": "   at Shop.Data.Seeder.Load() in C:\\a\\1\\s\\tests\\Seeder.cs:line 27\r\n   at Shop.Tests.DataTests.Verify() in C:\\a\\1\\s\\tests\\DataTests.cs:line 34",
+          "today": {
+            "group": 25,
+            "generic": false,
+            "rule": null
+          }
+        },
+        {
+          "id": "p8-5",
+          "symptom": "S2",
+          "fix": "C-5",
+          "expect": "NoDeliverySlot",
+          "generic": false,
+          "test": "Shop.Tests.DeliveryTests.Morning",
+          "run": 1,
+          "message": "Assert.Fail failed. No delivery slot at 11/30/2026 9:15:00 AM",
+          "trace": "   at Shop.Tests.DeliveryTests.Morning() in C:\\a\\1\\s\\tests\\DeliveryTests.cs:line 27",
+          "today": {
+            "group": 26,
+            "generic": false,
+            "rule": null
+          }
+        },
+        {
+          "id": "p8-6",
+          "symptom": "S2",
+          "fix": "C-5",
+          "expect": "NoDeliverySlot",
+          "generic": false,
+          "test": "Shop.Tests.DeliveryTests.Afternoon",
+          "run": 1,
+          "message": "Assert.Fail failed. No delivery slot at 11/30/2026 2:45:00 PM",
+          "trace": "   at Shop.Tests.DeliveryTests.Afternoon() in C:\\a\\1\\s\\tests\\DeliveryTests.cs:line 27",
+          "today": {
+            "group": 27,
+            "generic": false,
+            "rule": null
+          }
+        },
+        {
+          "id": "c-1",
+          "symptom": "C",
+          "fix": null,
+          "expect": "NoElement:#submit",
+          "generic": false,
+          "test": "Shop.Tests.CheckoutTests.Submit",
+          "run": 1,
+          "message": "Test method Shop.Tests.CheckoutTests.Submit threw exception: \r\nOpenQA.Selenium.NoSuchElementException: no such element: Unable to locate element: {\"method\":\"css selector\",\"selector\":\"#submit\"}",
+          "trace": "   at Shop.Pages.CheckoutPage.Submit() in C:\\a\\1\\s\\tests\\CheckoutPage.cs:line 27\r\n   at Shop.Tests.CheckoutTests.Submit() in C:\\a\\1\\s\\tests\\CheckoutTests.cs:line 34",
+          "today": {
+            "group": 28,
+            "generic": false,
+            "rule": null
+          }
+        },
+        {
+          "id": "c-2",
+          "symptom": "C",
+          "fix": null,
+          "expect": "NoElement:#cancel",
+          "generic": false,
+          "test": "Shop.Tests.CheckoutTests.Cancel",
+          "run": 1,
+          "message": "Test method Shop.Tests.CheckoutTests.Cancel threw exception: \r\nOpenQA.Selenium.NoSuchElementException: no such element: Unable to locate element: {\"method\":\"css selector\",\"selector\":\"#cancel\"}",
+          "trace": "   at Shop.Pages.CheckoutPage.Cancel() in C:\\a\\1\\s\\tests\\CheckoutPage.cs:line 27\r\n   at Shop.Tests.CheckoutTests.Cancel() in C:\\a\\1\\s\\tests\\CheckoutTests.cs:line 34",
+          "today": {
+            "group": 29,
+            "generic": false,
+            "rule": null
+          }
+        },
+        {
+          "id": "c-3",
+          "symptom": "C",
+          "fix": null,
+          "expect": "Provider:oauth2",
+          "generic": false,
+          "test": "Shop.Tests.SsoTests.OAuth",
+          "run": 1,
+          "message": "Test method Shop.Tests.SsoTests.OAuth threw exception: \r\nSystem.InvalidOperationException: Provider oauth2 is not configured",
+          "trace": "   at Shop.Tests.SsoTests.OAuth() in C:\\a\\1\\s\\tests\\SsoTests.cs:line 27",
+          "today": {
+            "group": 30,
+            "generic": false,
+            "rule": null
+          }
+        },
+        {
+          "id": "c-4",
+          "symptom": "C",
+          "fix": null,
+          "expect": "Provider:saml2",
+          "generic": false,
+          "test": "Shop.Tests.SsoTests.Saml",
+          "run": 1,
+          "message": "Test method Shop.Tests.SsoTests.Saml threw exception: \r\nSystem.InvalidOperationException: Provider saml2 is not configured",
+          "trace": "   at Shop.Tests.SsoTests.Saml() in C:\\a\\1\\s\\tests\\SsoTests.cs:line 27",
+          "today": {
+            "group": 31,
+            "generic": false,
+            "rule": null
+          }
+        },
+        {
+          "id": "c-5",
+          "symptom": "C",
+          "fix": null,
+          "expect": "Welcome",
+          "generic": false,
+          "test": "Shop.Tests.HomeTests.Banner",
+          "run": 1,
+          "message": "Assert.AreEqual failed. Expected:<Welcome>. Actual:<Error>.",
+          "trace": "   at Shop.Tests.HomeTests.Banner() in C:\\a\\1\\s\\tests\\HomeTests.cs:line 27",
+          "today": {
+            "group": 32,
+            "generic": false,
+            "rule": null
+          }
+        },
+        {
+          "id": "c-6",
+          "symptom": "C",
+          "fix": null,
+          "expect": "Welcome",
+          "generic": false,
+          "test": "Shop.Tests.HomeTests.Header",
+          "run": 1,
+          "message": "Assert.AreEqual failed. Expected:<Welcome>. Actual:<Loading>.",
+          "trace": "   at Shop.Tests.HomeTests.Header() in C:\\a\\1\\s\\tests\\HomeTests.cs:line 27",
+          "today": {
+            "group": 32,
+            "generic": false,
+            "rule": null
+          }
+        },
+        {
+          "id": "c-7",
+          "symptom": "C",
+          "fix": null,
+          "expect": "Cart",
+          "generic": false,
+          "test": "Shop.Tests.HomeTests.CartLink",
+          "run": 1,
+          "message": "Assert.AreEqual failed. Expected:<Cart>. Actual:<Error>.",
+          "trace": "   at Shop.Tests.HomeTests.CartLink() in C:\\a\\1\\s\\tests\\HomeTests.cs:line 27",
+          "today": {
+            "group": 33,
+            "generic": false,
+            "rule": null
+          }
+        },
+        {
+          "id": "c-8",
+          "symptom": "C",
+          "fix": null,
+          "expect": "Nre@CartPage.Total",
+          "generic": false,
+          "test": "Shop.Tests.CartTests.Total",
+          "run": 1,
+          "message": "Test method Shop.Tests.CartTests.Total threw exception: \r\nSystem.NullReferenceException: Object reference not set to an instance of an object.",
+          "trace": "   at Shop.Pages.CartPage.Total() in C:\\a\\1\\s\\tests\\CartPage.cs:line 27\r\n   at Shop.Tests.CartTests.Total() in C:\\a\\1\\s\\tests\\CartTests.cs:line 34",
+          "today": {
+            "group": 34,
+            "generic": false,
+            "rule": null
+          }
+        },
+        {
+          "id": "c-9",
+          "symptom": "C",
+          "fix": null,
+          "expect": "Nre@SearchPage.Top",
+          "generic": false,
+          "test": "Shop.Tests.SearchTests.Top",
+          "run": 1,
+          "message": "Test method Shop.Tests.SearchTests.Top threw exception: \r\nSystem.NullReferenceException: Object reference not set to an instance of an object.",
+          "trace": "   at Shop.Pages.SearchPage.Top() in C:\\a\\1\\s\\tests\\SearchPage.cs:line 27\r\n   at Shop.Tests.SearchTests.Top() in C:\\a\\1\\s\\tests\\SearchTests.cs:line 34",
+          "today": {
+            "group": 35,
+            "generic": false,
+            "rule": null
+          }
+        },
+        {
+          "id": "p12-1",
+          "symptom": "S3",
+          "fix": "C-6",
+          "expect": "Multi:CartTotal",
+          "generic": false,
+          "test": "Shop.Tests.CartTests.Summary",
+          "run": 1,
+          "message": "Multiple failures or warnings in test:\n  1) Cart total is wrong\n  2) Cart count is wrong",
+          "trace": "   at Shop.Tests.CartTests.Summary() in C:\\a\\1\\s\\tests\\CartTests.cs:line 27",
+          "today": {
+            "group": 36,
+            "generic": false,
+            "rule": null
+          }
+        },
+        {
+          "id": "p12-2",
+          "symptom": "S3",
+          "fix": "C-6",
+          "expect": "Multi:ProfileName",
+          "generic": false,
+          "test": "Shop.Tests.ProfileTests.Card",
+          "run": 1,
+          "message": "Multiple failures or warnings in test:\n  1) Profile name is empty\n  2) Profile city is empty",
+          "trace": "   at Shop.Tests.ProfileTests.Card() in C:\\a\\1\\s\\tests\\ProfileTests.cs:line 27",
+          "today": {
+            "group": 36,
+            "generic": false,
+            "rule": null
+          }
+        },
+        {
+          "id": "p12-3",
+          "symptom": "S3",
+          "fix": "C-6",
+          "expect": "Agg:CartEmpty",
+          "generic": false,
+          "test": "Shop.Tests.CartTests.Parallel",
+          "run": 1,
+          "message": "System.AggregateException : One or more errors occurred.\n  ----> System.InvalidOperationException : Cart is empty",
+          "trace": "   at Shop.Tests.CartTests.Parallel() in C:\\a\\1\\s\\tests\\CartTests.cs:line 27",
+          "today": {
+            "group": 37,
+            "generic": false,
+            "rule": null
+          }
+        },
+        {
+          "id": "p12-4",
+          "symptom": "S3",
+          "fix": "C-6",
+          "expect": "Agg:StockNoData",
+          "generic": false,
+          "test": "Shop.Tests.StockTests.Parallel",
+          "run": 1,
+          "message": "System.AggregateException : One or more errors occurred.\n  ----> System.InvalidOperationException : Stock service returned no data",
+          "trace": "   at Shop.Tests.StockTests.Parallel() in C:\\a\\1\\s\\tests\\StockTests.cs:line 27",
+          "today": {
+            "group": 37,
+            "generic": false,
+            "rule": null
+          }
+        },
+        {
+          "id": "p12-5",
+          "symptom": "S3",
+          "fix": "C-6",
+          "expect": "Tie:PriceList",
+          "generic": false,
+          "test": "Shop.Tests.PriceTests.Load",
+          "run": 1,
+          "message": "System.Reflection.TargetInvocationException : Exception has been thrown by the target of an invocation.\n---- System.InvalidOperationException : Price list is not loaded",
+          "trace": "   at Shop.Tests.PriceTests.Load() in C:\\a\\1\\s\\tests\\PriceTests.cs:line 27",
+          "today": {
+            "group": 38,
+            "generic": false,
+            "rule": null
+          }
+        },
+        {
+          "id": "p12-6",
+          "symptom": "S3",
+          "fix": "C-6",
+          "expect": "Tie:Currency",
+          "generic": false,
+          "test": "Shop.Tests.PriceTests.Convert",
+          "run": 1,
+          "message": "System.Reflection.TargetInvocationException : Exception has been thrown by the target of an invocation.\n---- System.InvalidOperationException : Currency is not configured",
+          "trace": "   at Shop.Tests.PriceTests.Convert() in C:\\a\\1\\s\\tests\\PriceTests.cs:line 27",
+          "today": {
+            "group": 38,
+            "generic": false,
+            "rule": null
+          }
+        },
+        {
+          "id": "p13-1",
+          "symptom": "S3",
+          "fix": "C-7",
+          "expect": "Bool@CartTests.IsEmpty",
+          "generic": false,
+          "test": "Shop.Tests.CartTests.IsEmpty",
+          "run": 1,
+          "message": "Assert.AreEqual failed. Expected:<True>. Actual:<False>.",
+          "trace": "   at Shop.Tests.CartTests.IsEmpty() in C:\\a\\1\\s\\tests\\CartTests.cs:line 27",
+          "today": {
+            "group": 39,
+            "generic": false,
+            "rule": null
+          }
+        },
+        {
+          "id": "p13-2",
+          "symptom": "S3",
+          "fix": "C-7",
+          "expect": "Bool@LoginTests.IsSignedIn",
+          "generic": false,
+          "test": "Shop.Tests.LoginTests.IsSignedIn",
+          "run": 1,
+          "message": "Assert.AreEqual failed. Expected:<True>. Actual:<False>.",
+          "trace": "   at Shop.Tests.LoginTests.IsSignedIn() in C:\\a\\1\\s\\tests\\LoginTests.cs:line 27",
+          "today": {
+            "group": 39,
+            "generic": false,
+            "rule": null
+          }
+        },
+        {
+          "id": "p13-3",
+          "symptom": "S3",
+          "fix": "C-7",
+          "expect": "Bool@SearchTests.HasResults",
+          "generic": false,
+          "test": "Shop.Tests.SearchTests.HasResults",
+          "run": 1,
+          "message": "Assert.AreEqual failed. Expected:<True>. Actual:<False>.",
+          "trace": "   at Shop.Tests.SearchTests.HasResults() in C:\\a\\1\\s\\tests\\SearchTests.cs:line 27",
+          "today": {
+            "group": 39,
+            "generic": false,
+            "rule": null
+          }
+        },
+        {
+          "id": "p13-4",
+          "symptom": "S3",
+          "fix": "C-7",
+          "expect": "Num@Client.Status",
+          "generic": false,
+          "test": "Shop.Tests.ApiTests.CartStatus",
+          "run": 1,
+          "message": "Assert.AreEqual failed. Expected:<200>. Actual:<500>.",
+          "trace": "   at Shop.Api.Client.AssertStatus() in C:\\a\\1\\s\\tests\\Client.cs:line 27\r\n   at Shop.Tests.ApiTests.CartStatus() in C:\\a\\1\\s\\tests\\ApiTests.cs:line 34",
+          "today": {
+            "group": 40,
+            "generic": false,
+            "rule": null
+          }
+        },
+        {
+          "id": "p13-5",
+          "symptom": "S3",
+          "fix": "C-7",
+          "expect": "Num@Client.Status",
+          "generic": false,
+          "test": "Shop.Tests.ApiTests.UserStatus",
+          "run": 1,
+          "message": "Assert.AreEqual failed. Expected:<200>. Actual:<404>.",
+          "trace": "   at Shop.Api.Client.AssertStatus() in C:\\a\\1\\s\\tests\\Client.cs:line 27\r\n   at Shop.Tests.ApiTests.UserStatus() in C:\\a\\1\\s\\tests\\ApiTests.cs:line 34",
+          "today": {
+            "group": 40,
+            "generic": false,
+            "rule": null
+          }
+        },
+        {
+          "id": "p13-6",
+          "symptom": "S3",
+          "fix": "C-7",
+          "expect": "Num@CartTests.Count",
+          "generic": false,
+          "test": "Shop.Tests.CartTests.Count",
+          "run": 1,
+          "message": "Assert.AreEqual failed. Expected:<3>. Actual:<0>.",
+          "trace": "   at Shop.Tests.CartTests.Count() in C:\\a\\1\\s\\tests\\CartTests.cs:line 27",
+          "today": {
+            "group": 40,
+            "generic": false,
+            "rule": null
+          }
+        },
+        {
+          "id": "p13-7",
+          "symptom": "S3",
+          "fix": "C-7",
+          "expect": "Num@WishlistTests.Count",
+          "generic": false,
+          "test": "Shop.Tests.WishlistTests.Count",
+          "run": 1,
+          "message": "Assert.Equal() Failure: Values differ\nExpected: 5\nActual:   3",
+          "trace": "   at Shop.Tests.WishlistTests.Count() in C:\\a\\1\\s\\tests\\WishlistTests.cs:line 27",
+          "today": {
+            "group": 41,
+            "generic": false,
+            "rule": null
+          }
+        },
+        {
+          "id": "p13-8",
+          "symptom": "S3",
+          "fix": "C-7",
+          "expect": "Num@StockTests.Level",
+          "generic": false,
+          "test": "Shop.Tests.StockTests.Level",
+          "run": 1,
+          "message": "Assert.Equal() Failure: Values differ\nExpected: 12\nActual:   0",
+          "trace": "   at Shop.Tests.StockTests.Level() in C:\\a\\1\\s\\tests\\StockTests.cs:line 27",
+          "today": {
+            "group": 41,
+            "generic": false,
+            "rule": null
+          }
+        },
+        {
+          "id": "p15-1",
+          "symptom": "S3",
+          "fix": "C-10",
+          "expect": "Json@Orders.Compare",
+          "generic": false,
+          "test": "Shop.Tests.ApiTests.OrderBody",
+          "run": 1,
+          "message": "Assert.AreEqual failed. Expected:<{\n  \"id\": 1,\n  \"state\": \"paid\"\n}>. Actual:<{\n  \"id\": 1,\n  \"state\": \"open\"\n}>.",
+          "trace": "   at Shop.Api.Orders.Compare() in C:\\a\\1\\s\\tests\\Orders.cs:line 27\r\n   at Shop.Tests.ApiTests.OrderBody() in C:\\a\\1\\s\\tests\\ApiTests.cs:line 34",
+          "today": {
+            "group": 42,
+            "generic": false,
+            "rule": null
+          }
+        },
+        {
+          "id": "p15-2",
+          "symptom": "S3",
+          "fix": "C-10",
+          "expect": "Json@Stock.Compare",
+          "generic": false,
+          "test": "Shop.Tests.ApiTests.StockBody",
+          "run": 1,
+          "message": "Assert.AreEqual failed. Expected:<{\n  \"sku\": \"A-1\",\n  \"count\": 4\n}>. Actual:<{\n  \"sku\": \"A-1\",\n  \"count\": 0\n}>.",
+          "trace": "   at Shop.Api.Stock.Compare() in C:\\a\\1\\s\\tests\\Stock.cs:line 27\r\n   at Shop.Tests.ApiTests.StockBody() in C:\\a\\1\\s\\tests\\ApiTests.cs:line 34",
+          "today": {
+            "group": 42,
+            "generic": false,
+            "rule": null
+          }
+        },
+        {
+          "id": "p15-3",
+          "symptom": "S2",
+          "fix": "C-10",
+          "expect": "BodyOk",
+          "generic": false,
+          "test": "Shop.Tests.ApiTests.PingA",
+          "run": 1,
+          "message": "Assert.AreEqual failed. Expected:<OK>. Actual:<Service busy\nretry later>.",
+          "trace": "   at Shop.Api.Client.AssertBody() in C:\\a\\1\\s\\tests\\Client.cs:line 27\r\n   at Shop.Tests.ApiTests.PingA() in C:\\a\\1\\s\\tests\\ApiTests.cs:line 34",
+          "today": {
+            "group": 43,
+            "generic": false,
+            "rule": null
+          }
+        },
+        {
+          "id": "p15-4",
+          "symptom": "S2",
+          "fix": "C-10",
+          "expect": "BodyOk",
+          "generic": false,
+          "test": "Shop.Tests.ApiTests.PingB",
+          "run": 1,
+          "message": "Assert.AreEqual failed. Expected:<OK>. Actual:<Gateway error\nupstream closed>.",
+          "trace": "   at Shop.Api.Client.AssertBody() in C:\\a\\1\\s\\tests\\Client.cs:line 27\r\n   at Shop.Tests.ApiTests.PingB() in C:\\a\\1\\s\\tests\\ApiTests.cs:line 34",
+          "today": {
+            "group": 44,
+            "generic": false,
+            "rule": null
+          }
+        },
+        {
+          "id": "p14-1",
+          "symptom": "S3",
+          "fix": "C-8",
+          "expect": "SeqEmpty@CartPage.FirstRow",
+          "generic": false,
+          "test": "Shop.Tests.CartTests.FirstRow",
+          "run": 1,
+          "message": "Test method Shop.Tests.CartTests.FirstRow threw exception: \r\nSystem.InvalidOperationException: Sequence contains no elements",
+          "trace": "   at Shop.Pages.CartPage.FirstRow() in C:\\a\\1\\s\\tests\\CartPage.cs:line 27\r\n   at Shop.Tests.CartTests.FirstRow() in C:\\a\\1\\s\\tests\\CartTests.cs:line 34",
+          "today": {
+            "group": 45,
+            "generic": false,
+            "rule": null
+          }
+        },
+        {
+          "id": "p14-2",
+          "symptom": "S3",
+          "fix": "C-8",
+          "expect": "SeqEmpty@SearchPage.TopResult",
+          "generic": false,
+          "test": "Shop.Tests.SearchTests.TopResult",
+          "run": 1,
+          "message": "Test method Shop.Tests.SearchTests.TopResult threw exception: \r\nSystem.InvalidOperationException: Sequence contains no elements",
+          "trace": "   at Shop.Pages.SearchPage.TopResult() in C:\\a\\1\\s\\tests\\SearchPage.cs:line 27\r\n   at Shop.Tests.SearchTests.TopResult() in C:\\a\\1\\s\\tests\\SearchTests.cs:line 34",
+          "today": {
+            "group": 45,
+            "generic": false,
+            "rule": null
+          }
+        },
+        {
+          "id": "p14-3",
+          "symptom": "S3",
+          "fix": "C-8",
+          "expect": "KeyMissing@PriceList.Of",
+          "generic": false,
+          "test": "Shop.Tests.PriceTests.Of",
+          "run": 1,
+          "message": "Test method Shop.Tests.PriceTests.Of threw exception: \r\nSystem.Collections.Generic.KeyNotFoundException: The given key was not present in the dictionary.",
+          "trace": "   at Shop.Pages.PriceList.Of() in C:\\a\\1\\s\\tests\\PriceList.cs:line 27\r\n   at Shop.Tests.PriceTests.Of() in C:\\a\\1\\s\\tests\\PriceTests.cs:line 34",
+          "today": {
+            "group": 46,
+            "generic": false,
+            "rule": null
+          }
+        },
+        {
+          "id": "p14-4",
+          "symptom": "S3",
+          "fix": "C-8",
+          "expect": "KeyMissing@Settings.Read",
+          "generic": false,
+          "test": "Shop.Tests.SettingsTests.Read",
+          "run": 1,
+          "message": "Test method Shop.Tests.SettingsTests.Read threw exception: \r\nSystem.Collections.Generic.KeyNotFoundException: The given key was not present in the dictionary.",
+          "trace": "   at Shop.Pages.Settings.Read() in C:\\a\\1\\s\\tests\\Settings.cs:line 27\r\n   at Shop.Tests.SettingsTests.Read() in C:\\a\\1\\s\\tests\\SettingsTests.cs:line 34",
+          "today": {
+            "group": 46,
+            "generic": false,
+            "rule": null
+          }
+        },
+        {
+          "id": "p14-5",
+          "symptom": "S3",
+          "fix": "C-8",
+          "expect": "TimedOut@Wait.ForOrder",
+          "generic": false,
+          "test": "Shop.Tests.OrderTests.Track",
+          "run": 1,
+          "message": "Test method Shop.Tests.OrderTests.Track threw exception: \r\nSystem.TimeoutException: The operation has timed out.",
+          "trace": "   at Shop.Pages.Wait.ForOrder() in C:\\a\\1\\s\\tests\\Wait.cs:line 27\r\n   at Shop.Tests.OrderTests.Track() in C:\\a\\1\\s\\tests\\OrderTests.cs:line 34",
+          "today": {
+            "group": 47,
+            "generic": false,
+            "rule": null
+          }
+        },
+        {
+          "id": "p14-6",
+          "symptom": "S3",
+          "fix": "C-8",
+          "expect": "TimedOut@Wait.ForMail",
+          "generic": false,
+          "test": "Shop.Tests.MailTests.Receipt",
+          "run": 1,
+          "message": "Test method Shop.Tests.MailTests.Receipt threw exception: \r\nSystem.TimeoutException: The operation has timed out.",
+          "trace": "   at Shop.Pages.Wait.ForMail() in C:\\a\\1\\s\\tests\\Wait.cs:line 27\r\n   at Shop.Tests.MailTests.Receipt() in C:\\a\\1\\s\\tests\\MailTests.cs:line 34",
+          "today": {
+            "group": 47,
+            "generic": false,
+            "rule": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "bilingual",
+      "note": "A grouped build whose French stage shows the framework text in English: only the application text differs between the stages.",
+      "runs": [
+        {
+          "id": 101,
+          "name": "UI tests",
+          "stage": "Tests_EN"
+        },
+        {
+          "id": 102,
+          "name": "UI tests",
+          "stage": "Tests_FR"
+        }
+      ],
+      "attempts": [
+        {
+          "id": "p10-1",
+          "symptom": "S2",
+          "fix": null,
+          "expect": "HomeTitle",
+          "generic": false,
+          "test": "Shop.Tests.HomeTests.Title",
+          "run": 101,
+          "message": "  Expected string length 7 but was 5. Strings differ at index 0.\n  Expected: \"Welcome\"\n  But was:  \"Error\"\n  -----------^",
+          "trace": "   at Shop.Tests.HomeTests.Title() in C:\\a\\1\\s\\tests\\HomeTests.cs:line 27",
+          "today": {
+            "group": 0,
+            "generic": false,
+            "rule": null
+          }
+        },
+        {
+          "id": "p10-2",
+          "symptom": "S2",
+          "fix": "C-9",
+          "expect": "HomeTitle",
+          "generic": false,
+          "test": "Shop.Tests.HomeTests.Title",
+          "run": 102,
+          "message": "  Expected string length 9 but was 6. Strings differ at index 0.\n  Expected: \"Bienvenue\"\n  But was:  \"Erreur\"\n  -----------^",
+          "trace": "   at Shop.Tests.HomeTests.Title() in C:\\a\\1\\s\\tests\\HomeTests.cs:line 27",
+          "today": {
+            "group": 1,
+            "generic": false,
+            "rule": null
+          }
+        },
+        {
+          "id": "p10-3",
+          "symptom": "S2",
+          "fix": null,
+          "expect": "CartEmptyText",
+          "generic": false,
+          "test": "Shop.Tests.CartTests.Empty",
+          "run": 101,
+          "message": "Assert.AreEqual failed. Expected:<Your cart is empty>. Actual:<Error>.",
+          "trace": "   at Shop.Tests.CartTests.Empty() in C:\\a\\1\\s\\tests\\CartTests.cs:line 27",
+          "today": {
+            "group": 2,
+            "generic": false,
+            "rule": null
+          }
+        },
+        {
+          "id": "p10-4",
+          "symptom": "S2",
+          "fix": "C-9",
+          "expect": "CartEmptyText",
+          "generic": false,
+          "test": "Shop.Tests.CartTests.Empty",
+          "run": 102,
+          "message": "Assert.AreEqual failed. Expected:<Votre panier est vide>. Actual:<Erreur>.",
+          "trace": "   at Shop.Tests.CartTests.Empty() in C:\\a\\1\\s\\tests\\CartTests.cs:line 27",
+          "today": {
+            "group": 3,
+            "generic": false,
+            "rule": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "paired",
+      "note": "A grouped build whose French stage shows the French text of MSTest, which the pairing of 0.12.0 joins. A control.",
+      "runs": [
+        {
+          "id": 101,
+          "name": "UI tests",
+          "stage": "Tests_EN"
+        },
+        {
+          "id": 102,
+          "name": "UI tests",
+          "stage": "Tests_FR"
+        }
+      ],
+      "attempts": [
+        {
+          "id": "c10-1",
+          "symptom": "C",
+          "fix": null,
+          "expect": "CheckoutTitle",
+          "generic": false,
+          "test": "Shop.Tests.CheckoutTests.Title",
+          "run": 101,
+          "message": "Assert.AreEqual failed. Expected:<Checkout>. Actual:<Error>.",
+          "trace": "   at Shop.Tests.CheckoutTests.Title() in C:\\a\\1\\s\\tests\\CheckoutTests.cs:line 27",
+          "today": {
+            "group": 0,
+            "generic": false,
+            "rule": null
+          }
+        },
+        {
+          "id": "c10-2",
+          "symptom": "C",
+          "fix": null,
+          "expect": "CheckoutTitle",
+          "generic": false,
+          "test": "Shop.Tests.CheckoutTests.Title",
+          "run": 102,
+          "message": "Échec de Assert.AreEqual. Attendu : <Paiement>, Réel : <Erreur>.",
+          "trace": "   at Shop.Tests.CheckoutTests.Title() in C:\\a\\1\\s\\tests\\CheckoutTests.cs:line 27",
+          "today": {
+            "group": 0,
+            "generic": false,
+            "rule": null
+          }
+        }
+      ]
+    }
+  ]
+}

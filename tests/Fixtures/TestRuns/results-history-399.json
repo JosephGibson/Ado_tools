@@ -6,7 +6,8 @@
       "outcome": "Failed",
       "automatedTestName": "Contoso.Web.Tests.CartTests.AddsItem",
       "automatedTestStorage": "Contoso.Web.Tests.dll",
-      "errorMessage": "Cart count was 0 after adding an item"
+      "errorMessage": "Cart count was 0 after adding an item",
+      "stackTrace": "   at Contoso.Web.Pages.CartPage.Count() in C:\\agent\\_work\\1\\s\\Pages\\CartPage.cs:line 18\r\n   at Contoso.Web.Tests.CartTests.AddsItem() in C:\\agent\\_work\\1\\s\\CartTests.cs:line 42"
     }
   ]
 }

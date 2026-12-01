@@ -4,7 +4,7 @@ external help file: AdoToolkit.PowerShell.dll-Help.xml
 HelpUri: ''
 Locale: fr-CA
 Module Name: AdoToolkit
-ms.date: 10-01-2026
+ms.date: 11-30-2026
 PlatyPS schema version: 2024-05-01
 title: Save-AdoBuildLog
 ---
@@ -29,7 +29,7 @@ Aucun alias.
 
 ## DESCRIPTION
 
-Lit la liste des journaux, puis copie les octets reçus sans réencodage dans un fichier temporaire du dossier de destination. Après validation et vidage sur disque, remplace atomiquement Build-<id>-Log-<logId>.txt. Remplace les fichiers existants par défaut et renvoie un FileInfo. Le délai total de téléchargement est de dix minutes, avec soixante secondes d’inactivité; une nouvelle tentative recommence avec un nouveau fichier temporaire. Un journal vide est valide uniquement si la liste indique zéro ligne. Tail utilise un intervalle inclusif à partir de zéro (hypothèse V-14 à confirmer au travail). BuildId et LogId se lient par nom de propriété depuis AdoBuildFailure. Les journaux restent des données de travail locales.
+Lit la liste des journaux, puis copie les octets reçus sans réencodage dans un fichier temporaire du dossier de destination. Après validation et vidage sur disque, remplace atomiquement Build-<id>-Log-<logId>.txt. Remplace les fichiers existants par défaut et renvoie un FileInfo. Le délai total de téléchargement est de dix minutes, avec soixante secondes d’inactivité; une nouvelle tentative recommence avec un nouveau fichier temporaire. Un journal vide est valide uniquement si la liste indique zéro ligne. Tail utilise un intervalle inclusif à partir de zéro (hypothèse V-14 à confirmer au travail). BuildId et LogId se lient par nom de propriété depuis AdoBuildFailure et AdoTimelineRecord, comme le font Project et CollectionUri. Les journaux restent des données de travail locales.
 
 ## EXAMPLES
 
@@ -152,7 +152,7 @@ HelpMessage: ''
 
 ### -Project
 
-Nom du projet; reçoit la propriété `TeamProject` des échecs transmis dans le pipeline. Par défaut, celui de la connexion si aucune valeur n’est fournie.
+Nom du projet; reçoit la propriété `TeamProject` des échecs et des enregistrements de chronologie transmis dans le pipeline, qui nomment le projet de leur build. Par défaut, celui de la connexion si aucune valeur n’est fournie.
 
 ```yaml
 Type: System.String
@@ -174,7 +174,7 @@ HelpMessage: ''
 
 ### -CollectionUri
 
-Propriété de provenance liée automatiquement depuis l’échec. Une collection différente produit une erreur pour cet élément.
+Propriété de provenance liée automatiquement depuis l’échec ou l’enregistrement de chronologie. Une collection différente produit une erreur pour cet élément.
 
 ```yaml
 Type: System.Uri
@@ -244,6 +244,8 @@ Prend en charge ErrorAction, ErrorVariable, Verbose, Debug et WarningAction.
 ## INPUTS
 
 ### AdoToolkit.Core.Builds.AdoBuildFailure
+
+### AdoToolkit.Core.Builds.AdoTimelineRecord
 
 ## OUTPUTS
 

@@ -275,6 +275,32 @@ public sealed class UpdateFolderCommitTests
         Assert.Equal(5, tries);
     }
 
+    // A scanner that still holds one freshly extracted file makes Directory.Move fail with access
+    // denied, an IOException that is no sharing violation: a real file held open without sharing, let
+    // go before the second attempt, shows that the commit is retried.
+    [Fact]
+    public async Task AFileHeldOpenInTheNewFolderIsRetried()
+    {
+        using TestDirectory directory = new();
+        ToolkitInstallation installation = ToolkitInstallation.Detect(ModuleInstall(directory, Running), Culture);
+        string? built = null;
+        FileStream? held = null;
+        int attempts = 0;
+        try
+        {
+            AdoToolkitUpdateStatus status = await new UpdateFolderCommit(Limits(), (current, _) =>
+            {
+                if (current != UpdateCommitStep.Commit) return;
+                if (++attempts == 1) held = new FileStream(Directory.GetFiles(built!)[0], FileMode.Open, FileAccess.Read, FileShare.None);
+                else held?.Dispose();
+            }).RunAsync(installation, Next, installation.TargetFor(Next), ReadManifest, (staging, _) => Task.FromResult(built = Build(staging, Next)),
+                new CapturingLog().Warning, Culture, TestContext.Current.CancellationToken);
+            Assert.Equal(AdoToolkitUpdateStatus.Installed, status);
+            Assert.Equal(2, attempts);
+        }
+        finally { held?.Dispose(); }
+    }
+
     [Fact]
     public async Task CancellationIsNotObservedBetweenTheBackupAndTheCommit()
     {

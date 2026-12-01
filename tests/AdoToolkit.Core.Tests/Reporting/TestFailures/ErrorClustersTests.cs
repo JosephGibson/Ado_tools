@@ -76,10 +76,32 @@ public sealed class ErrorClustersTests
     [InlineData("Trailing.", "Trailing.")]
     public void ATypeShowsWithoutItsNamespace(string type, string expected) => Assert.Equal(expected, ErrorClusters.ShortType(type));
 
+    // The most frequent value of each slot that differs, with how many tests had it, when two tests
+    // or more share it: the element that most of a rule's tests waited for.
+    [Fact]
+    public void ACommonValueCountsTheTestsThatShareIt()
+    {
+        static AdoTestFailure Test(int ordinal, string message) => new()
+        {
+            Ordinal = ordinal, ShortName = "T" + ordinal.ToString(CultureInfo.InvariantCulture), TestName = "Synthetic.Web.Tests.T" + ordinal.ToString(CultureInfo.InvariantCulture),
+            CollectionUri = TestFailureReportFixture.Collection,
+            Attempts = [new AdoTestAttempt { Number = 1, RunId = 1, ResultId = ordinal, Outcome = "Failed", OutcomeClass = AdoTestOutcomeClass.Failure, ErrorMessage = message }],
+        };
+        AdoTestFailure[] tests = [Test(1, "Timed out after 30 s on page 7"), Test(2, "Timed out after 30 s on page 9"), Test(3, "Timed out after 45 s on page 9"),
+            Test(4, "Timed out after 30 s on page 2")];
+        ErrorClusters.Cluster cluster = Assert.Single(ErrorClusters.Of(tests, ErrorClassifier.Classify(tests, PipelineGrouping.None, BuiltInErrorRules.All)));
+        Assert.Equal<(string, int)>([("30", 3), ("9", 2)], cluster.CommonValues());
+        ErrorClusters.Cluster single = Assert.Single(ErrorClusters.Of([tests[0]], ErrorClassifier.Classify([tests[0]], PipelineGrouping.None, BuiltInErrorRules.All)));
+        Assert.Empty(single.CommonValues());
+    }
+
     [Theory]
     [InlineData("Synthetic.Web.Pages.CheckoutPage.Submit", "CheckoutPage.Submit()")]
     [InlineData("Synthetic.Web.Pages.CheckoutPage.<SubmitAsync>d__4.MoveNext", "CheckoutPage.SubmitAsync()")]
     [InlineData("Main", "Main()")]
+    // A constructor's name starts with a dot of its own, so its type stays.
+    [InlineData("Synthetic.Web.Pages.CheckoutPage..ctor", "CheckoutPage..ctor()")]
+    [InlineData("Synthetic.Web.Pages.CheckoutPage..cctor", "CheckoutPage..cctor()")]
     public void AFrameShowsItsTypeAndMethod(string method, string expected) => Assert.Equal(expected, ErrorClusters.ShortFrame(method));
 
     // The first frame of the test's own root namespace, among the first lines of the trace only.

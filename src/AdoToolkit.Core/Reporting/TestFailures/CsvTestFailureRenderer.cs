@@ -20,7 +20,7 @@ public static class CsvTestFailureRenderer
     {
         "Build", "Ordinal", "Test", "Title", "Classification", "Attempts", "Latest error", "Owner", "Priority",
         "Test case ID", "Test case state", "Open bugs", "Bug IDs", "Bug states", "New", "Since",
-        "Primary error", "Error kind", "Error rule", "Distinct errors",
+        "Primary error", "Error kind", "Error rule", "Distinct errors", "Error signature", "Known issues", "Error trend",
     });
 
     public static void Render(TestFailureReportModel model, TextWriter writer)
@@ -84,6 +84,12 @@ public static class CsvTestFailureRenderer
             primary is null ? string.Empty : primary.Class.IsGeneric ? "Generic" : "Specific",
             Text(primary?.Class.Rule is { } rule ? rule.BuiltInId ?? rule.Name : null),
             Integer(profile?.Entries.Count(static entry => entry.Latest.Failed) ?? 0),
+            // Every signature of the primary error, as one list to copy; the work items that name it;
+            // and its trend over the builds of the history, Unknown when no earlier build tells it.
+            Text(primary is null ? null : string.Join(BugSeparator, primary.Class.Signatures)),
+            Text(primary is null || primary.Class.Id >= model.Errors.KnownIssues.Count ? null
+                : string.Join(BugSeparator, model.Errors.KnownIssues[primary.Class.Id].Select(static issue => Integer(issue.Id)))),
+            Text(primary is null ? null : (primary.Class.Id < model.Errors.Trends.Count ? model.Errors.Trends[primary.Class.Id].Status : AdoErrorTrend.Unknown).ToString()),
         ];
     }
 

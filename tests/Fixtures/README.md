@@ -116,6 +116,7 @@ Build timelines (§15.3). Stage, Phase, Job and Task are YAML timeline assumptio
 | `Timelines/canceled.json` | A canceled build: `Deploy › Waiting` without a log and `Deploy › Failed first` | V-11 |
 | `Timelines/warnings.json` | No failure; with warnings included, `Build › Compile › Analyze` | V-11 |
 | `Timelines/no-log.json` | `Build › Agent allocation` with no log ID or line count and an error issue | V-11 |
+| `Timelines/mixed.json` | A failed job `Test › UI tests` whose only task, `Run tests` (log 11), succeeded with issues, beside `Test › API tests › Call API` (log 12), which failed; with warnings included, the job stays a failure beside its task | V-11 |
 
 ## TestRuns/
 
@@ -140,7 +141,7 @@ The folder is not named `TestResults` (DD-024).
 | `TestRuns/attachments-result.json`, `TestRuns/attachments-empty.json` | Attachment lists: one of each kind (`.PNG`, `.json`, `.htm`, unknown extension, no extension) and an empty list | V-23 |
 | `TestRuns/attachments-hostile.json` | Hostile attachment names: traversal, a device name, a closing script tag, quotes, absolute and UNC paths, a stream and a trailing dot | V-23 |
 | `TestRuns/build-401.json`, `TestRuns/builds-history.json` | The build, and its history window: the current build and three earlier ones, newest first | V-25 |
-| `TestRuns/runs-history-400.json`, `TestRuns/results-history-400.json`, `TestRuns/runs-history-399.json`, `TestRuns/results-history-399.json` | Two readable history builds; one ran only one of the two reported tests; each failed result lists its error message | V-19, V-20, V-39 |
+| `TestRuns/runs-history-400.json`, `TestRuns/results-history-400.json`, `TestRuns/runs-history-399.json`, `TestRuns/results-history-399.json` | Two readable history builds; one ran only one of the two reported tests; each failed result lists its error message and its trace, whose first frame of the test's own code is a page in build 399 and the test in build 400 | V-19, V-20, V-39, V-44 |
 | `TestRuns/stack-english.txt`, `TestRuns/stack-french.txt` | Stack traces: frames with and without paths, headers, inner-exception and rethrow separators, async and generic types, URLs, unsafe schemes | V-29 |
 | `TestRuns/messages.txt` | Assertion messages of MSTest, NUnit and xUnit, French markers, quoted text, numbers and URLs | V-29 |
 | `TestRuns/hostile-text.txt` | Tags, closing script tags, event attributes, quotes, traversal and reserved names, combining characters, French spacing | V-29 |
@@ -149,6 +150,17 @@ The folder is not named `TestResults` (DD-024).
 | `TestRuns/workitems-linked.json` | The linked work items: 3001 Bug Active, created and assigned through a bare identity string, 3002 Bug Closed, 3050 User Story, 3060 Shared Steps, 3080 of the custom type `Défaut de production`, created and unassigned | V-30 |
 | `TestRuns/workitemtypecategory-bug.json` | `Microsoft.BugCategory` holding Bug and the custom type | V-30 |
 | `TestRuns/workitemtype-states-bug.json` | The Bug states New, Active, Resolved and Closed with their categories | V-30 |
+
+## Errors/
+
+The error classifier of the failed-test report, read by `ParserFixture.Read(path)`. The texts
+follow the forms of the frameworks that `ErrorTemplates` names; every application text, name,
+host and ID is invented.
+
+| File | Represents | V-item |
+| --- | --- | --- |
+| `Errors/signature-vectors.json` | Signature vectors of scheme 1: one failed attempt per kind of key, with the key and the signature its form gets. They never move once the scheme has shipped (`tests/AGENTS.md`) | — |
+| `Errors/triage-corpus.json` | The triage corpus of the 0.13.0 plan: 72 failed attempts in three builds, each with the group a reader wants, whether it is a generic error, the symptom it shows, the fix that brings it to its group, and the group the classifier gave it before those fixes, with the row that measured them; 16 controls that no fix may change | V-40, V-43 |
 
 ## Attachments/
 
@@ -187,6 +199,7 @@ have no other format. They change only through the `update-goldens` skill.
 | `Reports/testfailures-large.*` | Sixteen tests in two stages with ten builds of history: error clusters that differ in numbers, paths and GUIDs, an MSTest first line, a shared helper frame, new, recurring and flaky tests, a bug that covers some failed results, a test of the same Test Case left out, an unread bug, a Timeout outcome, attachments on several attempts and one too large | V-19, V-22, V-30 |
 | `Reports/testfailures-bilingual.*` | English and French stages that MSTest's texts tell apart: one assertion in both languages joined by pairing, a test's other error shown muted, two errors that are no test's primary error, the test's own texts paired through MSTest's wrapper, built-in generic errors, a configured generic rule, tests with generic errors only, a test without a message, and a bug whose error an unlinked test shares | V-19, V-40 |
 | `Reports/testfailures-playwright.*` | Playwright 1.63.0 messages in two browser stages: action timeouts on several elements under the built-in Playwright timeout rule, the first test of that group without a call log, a test with timeouts only, a navigation that timed out, locator assertions with and without the driver's message, a test's own message, and one page expected under two hosts | V-43 |
+| `Reports/testfailures-triage.*` | Six builds of history, one unreadable: an error of each trend, new, still failing, flaky across builds and unknown, each state of a known issue, named by an entry of `reporting.knownIssues`, by the signature in a bug's tag, closed before or after the build was queued, tracked by a test's bug or none, an entry of another collection that names nothing, and the errors of earlier builds that this build is without, fixed, flaky and listed by their text | V-39, V-44, V-45 |
 
 In an HTML golden, of either report, the script body is `__SCRIPT_ASSET__` and its CSP hash
 is `sha256-__SCRIPT_SHA256__`; an exported report carries the real script and hash.

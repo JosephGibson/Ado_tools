@@ -66,6 +66,17 @@ defaults apply.
           "La page d'accueil ne s'est pas chargée en moins de * secondes"
         ]
       }
+    ],
+    "groupLanguages": {
+      "en": [ "Tests_EN" ],
+      "fr": [ "Tests_FR" ]
+    },
+    "knownIssues": [
+      {
+        "collectionUrl": "https://ado.example.test/tfs/DefaultCollection",
+        "workItem": 4211,
+        "signatures": [ "e1-3c5e5a75c58d5dfe" ]
+      }
     ]
   }
 }
@@ -137,6 +148,8 @@ instead, as it does for any error body that cannot be read.
 | --- | --- | --- | --- |
 | `reporting.culture` | session UI culture | Report language, for example `en-US` or `fr-CA`. Cultures other than English or French fall back to English with a warning | `-Culture` |
 | `reporting.errorRules` | none | Rules that name errors of the failed-test report, merge their wordings and mark the ones that come from the environment as generic; see [Error rules](#error-rules) | none |
+| `reporting.groupLanguages` | none | Patterns that name the English and the French groups of attempts by their stage, job, job instance or run name, so that the failed-test report can join the two wordings of one error; see [Group languages](#group-languages) | none |
+| `reporting.knownIssues` | none | Work items that track errors of the failed-test report, by error signature or by pattern; see [Known issues](#known-issues) | none |
 
 Cmdlet messages and help always follow the session UI culture (`$PSUICulture`).
 
@@ -149,14 +162,17 @@ The cmdlets that read the defaults and limits above:
 [Get-AdoTestSuite](../commands/en-US/Get-AdoTestSuite.md),
 [Get-AdoBuild](../commands/en-US/Get-AdoBuild.md),
 [Get-AdoBuildTestFailure](../commands/en-US/Get-AdoBuildTestFailure.md),
-[Export-AdoBuildTestFailure](../commands/en-US/Export-AdoBuildTestFailure.md).
+[Export-AdoBuildTestFailure](../commands/en-US/Export-AdoBuildTestFailure.md),
+[Get-AdoBuildTestError](../commands/en-US/Get-AdoBuildTestError.md), which applies
+`reporting.errorRules`, `reporting.groupLanguages` and `reporting.knownIssues` as the report does.
 
 ### Error rules
 
 The HTML report of `Export-AdoBuildTestFailure` groups the failed attempts of each test by
 error, and gives each test a primary error, as [Reading the report](build-report.md#reading-the-report)
 describes; its CSV file names that error in the columns `Primary error`, `Error kind`,
-`Error rule` and `Distinct errors`. The report recognizes the messages of MSTest, NUnit and
+`Error rule`, `Distinct errors`, `Error signature`, `Known issues` and `Error trend`. The
+report recognizes the messages of MSTest, NUnit and
 xUnit, the wait timeout of Selenium, and the timeouts and assertions of Playwright, in English
 and, for MSTest, in French. Error rules cover the rest:
 
@@ -200,11 +216,18 @@ How a pattern matches:
 - Case, accents and typographic apostrophes do not count, and a run of spaces, tabs or
   no-break spaces counts as one space: `chargee` matches `chargée`, and `'` matches `’`.
   Spaces at both ends of a line are dropped.
-- A pattern is tried on the line that names the error, below a wrapper line such as MSTest's
-  "Test method … threw exception:", on the first line of the message, and on each inner
-  exception line without its leading `--->`. Each of these lines is tried as it is and without
-  its leading exception type, such as `System.TimeoutException: `. Only the first 20 lines of
-  a message are read.
+- A pattern is tried on the line that names the error, past what wraps it: MSTest's "Test
+  method … threw exception:", a setup or cleanup failure of MSTest or NUnit, or an exception
+  that only holds others, as [English and French attempts](build-report.md#english-and-french-attempts)
+  describes. It is also tried on the first line of the message, on the whole line of an
+  exception that only holds others, as it was before the report read through it, on each inner
+  exception, after ` ---> ` inside a line or on a line that starts with `--->`, NUnit's
+  `---->` or xUnit's `----`, and on the call-log entry that a Playwright timeout or assertion
+  waited for, such as
+  `waiting for Locator("#submit")`, so that a configured rule can take one element out of
+  **Playwright timeout**. Each of these lines is tried as it is and without its leading
+  exception type, such as `System.TimeoutException: `. Only the first 20 lines of a message
+  are read.
 - Rules are tried in the order of the file, then the built-in rules. The first rule that
   matches wins, before the recognized test framework messages: every error it matches becomes
   one error in the report, under its name. A configured rule makes an error of its own, even
@@ -217,20 +240,31 @@ How a pattern matches:
   the lines, whatever the patterns.
 
 The built-in rules are all generic. They recognize the English messages of Windows, .NET,
-Chrome, chromedriver, Selenium and Playwright; the CSV file names them by their ID.
+Chrome, chromedriver, Selenium, Playwright and the SQL Server clients, and the French messages
+of Microsoft.Data.SqlClient; the CSV file names them by their ID. They are tried in the order
+of the table, so a failed request to the browser driver is the driver's whatever its cause,
+and a database that cannot be reached is the database's whatever socket error its message
+names.
 
 | ID | Name in the report | Texts recognized |
 | --- | --- | --- |
+| `WebDriverSession` | **WebDriver session failed** | A line that starts with "session not created", "invalid session id" or "no such window"; "chrome not reachable"; "disconnected: not connected to DevTools"; "The HTTP request to the remote WebDriver server for URL … timed out after … seconds"; "Timed out waiting for driver service to initialize after"; "An unknown exception was encountered sending an HTTP request to the remote WebDriver server for URL"; "Driver service process exited unexpectedly before initialization completed" |
+| `DatabaseUnavailable` | **Database unavailable** | "A network-related or instance-specific error occurred while establishing a connection to SQL Server", "Connection Timeout Expired.", "Timeout expired. The timeout period elapsed prior to obtaining a connection from the pool", "A transport-level error has occurred" (also "has occured", as .NET Framework writes it), and their French forms in Microsoft.Data.SqlClient; not "Execution Timeout Expired", which a slow query causes too |
+| `TlsFailure` | **Secure connection failed** | "The SSL connection could not be established", "Could not establish trust relationship for the SSL/TLS secure channel", "Could not create SSL/TLS secure channel", `net::ERR_SSL_PROTOCOL_ERROR`, `net::ERR_CERT_…` |
+| `NetworkTimeout` | **Network timeout** | "A connection attempt failed because the connected party did not properly respond after a period of time", "The request was canceled due to the configured HttpClient.Timeout of … seconds elapsing", "The operation has timed out" on a line that names `WebException`, `net::ERR_CONNECTION_TIMED_OUT`, `net::ERR_TIMED_OUT` |
+| `ConnectionReset` | **Connection reset** | "An existing connection was forcibly closed by the remote host", "An established connection was aborted by the software in your host machine", "The underlying connection was closed", "The response ended prematurely", `net::ERR_CONNECTION_RESET`, `net::ERR_CONNECTION_CLOSED`, `net::ERR_EMPTY_RESPONSE` |
 | `ConnectionRefused` | **Connection refused** | "No connection could be made because the target machine actively refused it", `net::ERR_CONNECTION_REFUSED`, "Unable to connect to the remote server" |
 | `NameResolution` | **Host name not resolved** | "No such host is known", "The remote name could not be resolved", `net::ERR_NAME_NOT_RESOLVED` |
 | `ServerUnavailable` | **Server unavailable** | The status 502, 503 or 504, as `: 503 (` or `(503)`, on a line that names `HttpRequestException` or `WebException` or says "Response status code does not indicate success" or "The remote server returned an error" |
-| `WebDriverSession` | **WebDriver session failed** | A line that starts with "session not created", "invalid session id" or "no such window"; "chrome not reachable"; "disconnected: not connected to DevTools"; "The HTTP request to the remote WebDriver server for URL … timed out after … seconds"; "Timed out waiting for driver service to initialize after" |
 | `PageLoadTimeout` | **Page load timed out** | A line that starts with "timeout: Timed out receiving message from renderer" |
 | `PlaywrightTimeout` | **Playwright timeout** | A line that is "Timeout …ms exceeded.", Playwright's action timeout, whatever element or page the action waited for; not "Timeout …ms exceeded while waiting for event …", a wait for an event such as a download |
 
 Each text is found anywhere in a line unless the table says that the line starts with it or is
-it. The French messages of Windows and .NET Framework (V-41), the texts of chromedriver (V-42)
-and the Playwright forms on the agents (V-43) are not confirmed at work.
+it. The French messages of Windows and .NET Framework (V-41, and V-46 for those of a timeout, a
+closed connection, a secure connection and a database that cannot be reached), the texts of
+chromedriver (V-42) and the Playwright forms on the agents (V-43) are not confirmed at work.
+"The operation has timed out." alone is
+the text of any `TimeoutException`, so it is not a network timeout without `WebException`.
 
 A configured rule with the pattern `Timeout *ms exceeded.` and `"generic": false` keeps
 Playwright's timeouts among the specific errors, under its own name, since a configured rule
@@ -263,3 +297,96 @@ Like any invalid setting, it stops every command that reads the file until it is
 key that a rule does not know produces a warning and is kept when the file is saved.
 `Get-AdoBuildTestFailure` and its table do not use the rules: they show each test's latest
 error.
+
+### Group languages
+
+The failed-test report joins the English and the French wordings of one error when one test
+failed with both at the same place, in an English group of attempts and in a French one, as
+[English and French attempts](build-report.md#english-and-french-attempts) describes. Without
+this setting, a group is English or French by the MSTest texts in it, which tells the stages
+apart only when MSTest writes the French stage in French. When MSTest writes English in both
+stages and only the text of the application is French, name the groups of each language:
+
+```json
+"reporting": {
+  "groupLanguages": {
+    "en": [ "Tests_EN" ],
+    "fr": [ "Tests_FR", "*French*" ]
+  }
+}
+```
+
+| Key | Meaning |
+| --- | --- |
+| `en` | 1–20 patterns, each a string of 1–200 characters that is not only spaces, that name the English groups |
+| `fr` | The same, for the French groups |
+
+- A pattern matches a name as an error rule's pattern matches a line: the whole name, with `*`
+  and `?`, case and accents aside. It is tried on each name of a group: its stage, its job, its
+  job instance and its test run, the names that [English and French attempts](build-report.md#english-and-french-attempts)
+  groups attempts by. Whether Azure DevOps Server 2020 sends the stage and job names is not
+  confirmed at work (V-19).
+- A group that the patterns of one language match, and those of the other do not, is of that
+  language, whatever its MSTest texts show; MSTest's English texts in a French group then no
+  longer keep its wordings apart from the English group's. A group that both languages match,
+  or neither, keeps the language of its texts.
+- Wordings are joined only as that section says: by one test that failed with them at the same
+  place, an English group with a French one, one wording per group. Two English groups never
+  join.
+
+Both keys are required once `groupLanguages` is set. A wrong value is a configuration error
+that names its place, such as `reporting.groupLanguages.fr[1]`, and another key inside
+`groupLanguages` produces a warning.
+
+### Known issues
+
+Each error of the failed-test report has a signature, such as `e1-3c5e5a75c58d5dfe`, which the
+report and its CSV file show: it names that wording of the error in every build, and holds no
+text of the message. An error whose English and French wordings were joined has one signature
+for each wording, shown together; list them all, so that a build that shows one wording alone
+matches too. `reporting.knownIssues` names the work item that tracks an error, by its
+signatures or by patterns, for the errors that no bug linked to a Test Case covers, such as an
+environment failure that one bug tracks:
+
+```json
+"reporting": {
+  "knownIssues": [
+    {
+      "collectionUrl": "https://ado.example.test/tfs/DefaultCollection",
+      "workItem": 4211,
+      "signatures": [ "e1-3c5e5a75c58d5dfe", "e1-0c3b68e8ee27f15c" ]
+    },
+    {
+      "collectionUrl": "https://ado.example.test/tfs/DefaultCollection",
+      "workItem": 4300,
+      "patterns": [ "*shop.example.test*actively refused*" ]
+    }
+  ]
+}
+```
+
+| Key | Meaning |
+| --- | --- |
+| `collectionUrl` | Required. The collection of the work item, written as a profile's `collectionUrl`. The settings under `reporting` serve every profile, and an ID names one work item in one collection only: an entry of another collection than the build's is ignored. Copy it from the profile: the path compares with its case, so `/tfs/defaultcollection` is another collection than `/tfs/DefaultCollection` |
+| `workItem` | Required. The ID of the work item, of any type and any project (V-45), a positive whole number that appears once for its collection |
+| `signatures` | Up to 50 error signatures, as the report shows them; case does not count |
+| `patterns` | Up to 20 patterns, each a string of 1–500 characters that is not only spaces, matched as an error rule's patterns are |
+
+An entry needs signatures, patterns or both, and a file holds at most 200 entries. A wrong
+value is a configuration error that names its place, such as
+`reporting.knownIssues[3].signatures[0]`, and a key that an entry does not know produces a
+warning and is kept when the file is saved. Saving the file, as `Set-AdoProfile` does, writes
+each signature in lower case without surrounding spaces and each `collectionUrl` in its
+normalized form.
+
+`Get-AdoBuildTestFailure` reads the work item of each entry of the connection's collection with
+the bugs of the build, closed or not, into the `KnownIssues` of the set that it returns; a set
+gathered before an entry was added shows that work item as a link without its state. See
+[Get-AdoBuildTestFailure](../commands/en-US/Get-AdoBuildTestFailure.md).
+
+The signature of an error that a configured rule names comes from the rule's name: renaming the
+rule, apart from its case, gives the error a new signature, so update the entries that list it.
+A signature starts with `e`, the number of its scheme and a dash: `e1-` for scheme 1, this
+version's. A later version that changes how errors are told apart writes signatures of a new
+scheme, and its release notes say so; a signature of another scheme than the version's own
+matches no error, and reading the file warns with its place.

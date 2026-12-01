@@ -22,10 +22,10 @@ public sealed class ByErrorViewTests
         Assert.Equal(["e-1", "e-2", "e-3", "e-4", "e-5", "e-6", "e-7", "e-8"], Regex.Matches(view, "<tbody class=\"error-cluster\" id=\"(e-[0-9]+)\">").Select(static m => m.Groups[1].Value));
         // The line of the first test without its exception type, which shows by its short name with the
         // full name as title; each value that differs is marked and titled with every value, and the
-        // line's title holds all of it.
+        // line's title holds all of it. The error's trend and known issue end the line.
         Assert.Contains("<div class=\"cluster-head\"><span class=\"cluster-count\">4</span> <code class=\"exception-type\" title=\"System.TimeoutException\">TimeoutException</code> "
             + "<code class=\"cluster-line\" title=\"Timed out after 3000 ms waiting for #submit\">Timed out after <span class=\"error-var\" title=\"" + differs
-            + "3000, 4500, 30000\">3000</span> ms waiting for #submit</code></div>",
+            + "3000, 4500, 30000\">3000</span> ms waiting for #submit</code> <span class=\"trend error-trend ",
             Cluster(view, 1), StringComparison.Ordinal);
         Assert.Contains("<code class=\"cluster-line\" title=\"Could not find file &#x27;/home/agent/work/3/s/out/invoices.json&#x27;.\">Could not find file &#x27;"
             + "<span class=\"error-var\" title=\"" + differs
@@ -38,18 +38,116 @@ public sealed class ByErrorViewTests
         Assert.Contains("<span class=\"cluster-count\">1</span> <span class=\"cluster-line no-message\">" + model.Labels["NoErrorMessage"] + "</span>", Cluster(view, 8), StringComparison.Ordinal);
     }
 
-    // A cluster of two tests or more says what its tests share and shows a sample; a single test does not.
+    // Each error ends its heading with its trend and its known issue, and its facts say the earlier
+    // build where it was first seen, its tests in each build, the work items that name it and its
+    // signature, as one text to select. Each trend and each state of a known issue, in English and in
+    // French.
+    [Theory]
+    [InlineData("en-US")]
+    [InlineData("fr-CA")]
+    public void EachErrorSaysItsTrendItsKnownIssueAndItsSignature(string culture)
+    {
+        TestFailureReportModel model = TestFailureReportFixture.Model("triage", culture);
+        string html = TestFailureReportFixture.Render(model);
+        TestFailureReportValidator.Validate(new StringReader(html), model);
+        string view = View(html);
+        string Label(string key) => model.Labels[key];
+        string Chip(int number) => Section(Cluster(view, number), "<span class=\"trend error-trend ", "</div>");
+        // Cart: new, tracked by its test's bug. Pay: still failing since build 3, a work item of the map.
+        Assert.Contains("trend-error-new\">" + Label("TrendNewError") + "</span> <span class=\"known-tracked\">", Chip(1), StringComparison.Ordinal);
+        Assert.Contains("#2001</a>", Chip(1), StringComparison.Ordinal);
+        Assert.Contains("trend-still\" title=\"", Chip(2), StringComparison.Ordinal);
+        Assert.Contains("<a class=\"known-marker\" rel=\"noreferrer\" href=\"https://ado.example.test/tfs/Collection%20A/%C3%89quipe%20%2F%20Web%3F%23/_workitems/edit/4211\"",
+            Chip(2), StringComparison.Ordinal);
+        // Upload: no earlier build is known; the tag of its bug names it.
+        Assert.Contains("trend-none\">" + Label("TrendUnknown") + "</span> <span class=\"known-issue\">", Chip(3), StringComparison.Ordinal);
+        Assert.Contains("#2002</a>", Chip(3), StringComparison.Ordinal);
+        // Filter: comes and goes; its work item was closed before this build was queued.
+        Assert.Contains("trend-flaky\"", Chip(4), StringComparison.Ordinal);
+        Assert.Contains("<a class=\"known-marker known-closed\"", Chip(4), StringComparison.Ordinal);
+        Assert.Contains("<strong class=\"closed-before\">" + Label("ClosedBeforeBuild") + "</strong>", Cluster(view, 4), StringComparison.Ordinal);
+        // Quote: nothing names it.
+        Assert.Contains("<span class=\"known-none\">" + Label("NoKnownIssue") + "</span></div>", Cluster(view, 5), StringComparison.Ordinal);
+        // The generic error: its work item was closed after the build was queued, so its state shows alone.
+        Assert.Contains("#4500</a> <span class=\"bug-title\">", Cluster(view, 6), StringComparison.Ordinal);
+        Assert.DoesNotContain("closed-before", Cluster(view, 6), StringComparison.Ordinal);
+        // The map's entry of another collection, whose pattern matches every error, names none.
+        Assert.Equal(4, Regex.Count(view[..view.IndexOf("id=\"fixed-errors\"", StringComparison.Ordinal)], "<span class=\"known-issue\">"));
+        // The facts of Pay: first seen in an earlier build, its tests per build, ? for the unread build.
+        string pay = Cluster(view, 2);
+        Assert.Contains("<span class=\"fact\">" + Messages.Get(AdoMessage.TestReportFirstSeen, model.Culture, "20260916.3") + "</span>", pay, StringComparison.Ordinal);
+        Assert.Equal(["0", "?", "1", "1", "1", "1"], Regex.Matches(pay, "<span class=\"trend-build presence-[a-z]+(?: this-build)?\" title=\"[^\"]+\">([^<]+)</span>").Select(static m => m.Groups[1].Value));
+        Assert.Matches("<code class=\"signature\">e1-[0-9a-f]{16}</code>", pay);
+        // A new error was first seen in this build, which needs no fact.
+        Assert.DoesNotContain(Messages.Get(AdoMessage.TestReportFirstSeen, model.Culture, "20260916.6"), view, StringComparison.Ordinal);
+    }
+
+    // The errors of earlier builds that this build is without follow every error of this build, in a
+    // row group of their own that holds no test: a fixed one that the map names, unread, one listed
+    // by its text, and one that came and went.
+    [Fact]
+    public void TheFixedErrorsFollowTheErrorsOfThisBuild()
+    {
+        TestFailureReportModel model = TestFailureReportFixture.Model("triage");
+        string view = View(TestFailureReportFixture.Render(model));
+        string fixedErrors = view[view.IndexOf("<tbody class=\"fixed-section\" id=\"fixed-errors\">", StringComparison.Ordinal)..];
+        Assert.True(view.IndexOf("id=\"fixed-errors\"", StringComparison.Ordinal) > view.LastIndexOf("class=\"error-cluster\"", StringComparison.Ordinal));
+        Assert.DoesNotContain("data-index-for", fixedErrors, StringComparison.Ordinal);
+        Assert.DoesNotContain("error-cluster", fixedErrors, StringComparison.Ordinal);
+        Assert.Equal(["x-1", "x-2", "x-3"], Regex.Matches(fixedErrors, "<tbody class=\"fixed-error\" id=\"(x-[0-9]+)\">").Select(static m => m.Groups[1].Value));
+        Assert.Equal(["Fixed", "Fixed", "Flaky across builds"], Regex.Matches(fixedErrors, "<span class=\"trend error-trend trend-[a-z]+\"[^>]*>([^<]+)</span>").Select(static m => m.Groups[1].Value));
+        Assert.Contains("<a class=\"bug-marker bug-unread\"", Section(fixedErrors, "id=\"x-1\"", "</tbody>"), StringComparison.Ordinal);
+        Assert.Contains("<span class=\"fact\">Tests: Totals</span>", fixedErrors, StringComparison.Ordinal);
+        Assert.Contains("<span class=\"fact\">" + model.Labels["ListedByText"] + "</span>", Section(fixedErrors, "id=\"x-2\"", "</tbody>"), StringComparison.Ordinal);
+        Assert.Contains("<span class=\"fact\">" + Messages.Get(AdoMessage.TestReportLastSeen, model.Culture, "20260916.4") + "</span>",
+            Section(fixedErrors, "id=\"x-3\"", "</tbody>"), StringComparison.Ordinal);
+    }
+
+    // A build without a failed test shown still shows the errors of earlier builds that it is known to
+    // be without, as Get-AdoBuildTestError lists them, and the Overview its Error trend card.
+    [Fact]
+    public void ABuildWithoutAFailedTestShowsTheErrorsItIsWithout()
+    {
+        TestFailureReportModel model = TestFailureReportModelBuilder.Build(Triage(failures: []),
+            TestFailureReportFixture.Options("en-US", knownIssues: TestFailureReportFixture.TriageKnownIssues));
+        string html = TestFailureReportFixture.Render(model);
+        TestFailureReportValidator.Validate(new StringReader(html), model);
+        string view = View(html);
+        Assert.Contains("<p>" + model.Labels["NoFailures"] + "</p>", view, StringComparison.Ordinal);
+        Assert.Equal(["x-1", "x-2", "x-3"], Regex.Matches(view, "<tbody class=\"fixed-error\" id=\"(x-[0-9]+)\">").Select(static m => m.Groups[1].Value));
+        string overview = Section(html, "<section class=\"view\" id=\"overview\" data-view>", "</section>");
+        Assert.Contains(">" + model.Labels["ErrorTrend"] + "</h3>", overview, StringComparison.Ordinal);
+        Assert.Contains("<a href=\"#fixed-errors\">", overview, StringComparison.Ordinal);
+        // No error of this build, so no count of those without a known issue.
+        Assert.DoesNotContain("known-none", overview, StringComparison.Ordinal);
+    }
+
+    // The tests of an error of earlier builds show by their short names, arguments and all.
+    [Fact]
+    public void AnErrorOfEarlierBuildsNamesItsTestsByTheirShortNames()
+    {
+        HistoryTest[] earlier = [.. TestFailureReportFixture.Set("triage").HistoryTests
+            .Select(static test => new HistoryTest { Name = test.Name + "(1.5)", Storage = test.Storage, History = test.History })];
+        TestFailureReportModel model = TestFailureReportModelBuilder.Build(Triage(earlier: earlier),
+            TestFailureReportFixture.Options("en-US", knownIssues: TestFailureReportFixture.TriageKnownIssues));
+        Assert.Contains("<span class=\"fact\">Tests: Totals(1.5)</span>", View(TestFailureReportFixture.Render(model)), StringComparison.Ordinal);
+    }
+
+    // A cluster of two tests or more says what its tests share and shows a sample; a single test
+    // shows only what names its error, such as its signature, and the tests without a message nothing.
     [Fact]
     public void FactsAndASampleFollowTheHeadingOfAClusterOfTwoTestsOrMore()
     {
         string view = View(TestFailureReportFixture.Render("large"));
-        Assert.Equal(5, Regex.Count(view, "<tr class=\"cluster-facts\"><td colspan=\"10\">"));
+        Assert.Equal(7, Regex.Count(view, "<tr class=\"cluster-facts\"><td colspan=\"10\">"));
         Assert.Equal(5, Regex.Count(view, "<details class=\"cluster-sample\">"));
-        foreach (int number in new[] { 6, 7, 8 })
+        foreach (int number in new[] { 6, 7 })
         {
-            Assert.DoesNotContain("cluster-facts", Cluster(view, number), StringComparison.Ordinal);
+            Assert.Contains("<span class=\"fact fact-signature\"", Cluster(view, number), StringComparison.Ordinal);
+            Assert.DoesNotContain("fact-untracked", Cluster(view, number), StringComparison.Ordinal);
             Assert.DoesNotContain("cluster-sample", Cluster(view, number), StringComparison.Ordinal);
         }
+        Assert.DoesNotContain("cluster-facts", Cluster(view, 8), StringComparison.Ordinal);
         string facts = Section(Cluster(view, 1), "<tr class=\"cluster-facts\">", "<details");
         foreach (string fact in new[]
         {
@@ -190,7 +288,7 @@ public sealed class ByErrorViewTests
         const string Line = "OpenQA.Selenium.WebDriverException: The HTTP request to the remote WebDriver server for URL "
             + "http://selenium.example.test:4444/session/9a1e/element timed out after 60 seconds.";
         Assert.Contains("<div class=\"cluster-head\"><span class=\"cluster-count\">1</span> <span class=\"cluster-rule\" title=\"" + title + "\">" + name + "</span> "
-            + "<code class=\"cluster-line\" title=\"" + Line + "\">" + Line + "</code></div>", Cluster(view, 6), StringComparison.Ordinal);
+            + "<code class=\"cluster-line\" title=\"" + Line + "\">" + Line + "</code> <span class=\"known-none\">", Cluster(view, 6), StringComparison.Ordinal);
         Assert.Contains("<span class=\"cluster-rule\" title=\"" + configured + "\">Test data reset</span>", Cluster(view, 7), StringComparison.Ordinal);
         // An error that is no test's primary error counts its tests as another error.
         Assert.Contains("<span class=\"cluster-count\" title=\"" + (culture == "en-US" ? "As the primary error: 0 · As another error: 1" : "Comme erreur principale : 0 · Comme autre erreur : 1")
@@ -244,9 +342,11 @@ public sealed class ByErrorViewTests
             "<span class=\"fact\">Classes <strong>2</strong></span>",
         })
             Assert.Contains(fact, facts, StringComparison.Ordinal);
-        // One test whose two wordings were paired has facts too; one test with one wording has none.
+        // One test whose two wordings were paired has facts too; one test with one wording has only
+        // what names its error.
         Assert.Contains("<span class=\"fact\">Paired by OpenHome (Tests_EN, Tests_FR)</span>", Cluster(view, 4), StringComparison.Ordinal);
-        Assert.DoesNotContain("cluster-facts", Cluster(view, 3), StringComparison.Ordinal);
+        Assert.DoesNotContain("Paired by", Cluster(view, 3), StringComparison.Ordinal);
+        Assert.DoesNotContain("cluster-sample", Cluster(view, 3), StringComparison.Ordinal);
         // The members of one wording show their values; two wordings in one cluster mark nothing.
         Assert.Contains("<span class=\"error-var\" title=\"Differs between tests: Bienvenue, Welcome\">Bienvenue</span>", Cluster(view, 1), StringComparison.Ordinal);
         Assert.DoesNotContain("error-var", Cluster(view, 4), StringComparison.Ordinal);
@@ -382,6 +482,18 @@ public sealed class ByErrorViewTests
             Build = source.Build, Runs = source.Runs, Summary = source.Summary, History = source.History, Failures = failures, FailedCount = failures.Length,
             Status = source.Status, RetrievedAt = source.RetrievedAt, CollectionUri = source.CollectionUri,
         }, TestFailureReportFixture.Options("en-US"));
+    }
+
+    // The triage set with other failures, or other tests of earlier builds.
+    private static AdoBuildTestFailureSet Triage(IReadOnlyList<AdoTestFailure>? failures = null, IReadOnlyList<HistoryTest>? earlier = null)
+    {
+        AdoBuildTestFailureSet source = TestFailureReportFixture.Set("triage");
+        return new AdoBuildTestFailureSet
+        {
+            Build = source.Build, Runs = source.Runs, Summary = source.Summary, History = source.History, Failures = failures ?? source.Failures,
+            FailedCount = (failures ?? source.Failures).Count, Status = source.Status, RetrievedAt = source.RetrievedAt, CollectionUri = source.CollectionUri,
+            KnownIssues = source.KnownIssues, HistoryTests = earlier ?? source.HistoryTests,
+        };
     }
 
     private static string View(string html) => Section(html, "<section class=\"view\" id=\"by-error\" data-view>", "</section>");

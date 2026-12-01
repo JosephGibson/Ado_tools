@@ -23,8 +23,8 @@ Describe 'Staged binary module' -Tag 'S0-1' {
 
     It 'exports exactly the implemented cmdlets with output type metadata' {
         $commands = @(Get-Command -Module AdoToolkit)
-        $commands.Count | Should -Be 23
-        $commands.Name | Sort-Object | Should -Be @('Connect-Ado','Disconnect-Ado','Export-AdoBuildTestFailure','Export-AdoTestCase','Get-AdoBuild','Get-AdoBuildDefinition','Get-AdoBuildFailure','Get-AdoBuildTestFailure','Get-AdoBuildTimeline','Get-AdoConnection','Get-AdoProfile','Get-AdoProject','Get-AdoTestCase','Get-AdoTestPlan','Get-AdoTestRun','Get-AdoTestSuite','Get-AdoWorkItem','Invoke-AdoWiql','Remove-AdoProfile','Save-AdoBuildLog','Set-AdoProfile','Test-AdoConnection','Update-AdoToolkit')
+        $commands.Count | Should -Be 24
+        $commands.Name | Sort-Object | Should -Be @('Connect-Ado','Disconnect-Ado','Export-AdoBuildTestFailure','Export-AdoTestCase','Get-AdoBuild','Get-AdoBuildDefinition','Get-AdoBuildFailure','Get-AdoBuildTestError','Get-AdoBuildTestFailure','Get-AdoBuildTimeline','Get-AdoConnection','Get-AdoProfile','Get-AdoProject','Get-AdoTestCase','Get-AdoTestPlan','Get-AdoTestRun','Get-AdoTestSuite','Get-AdoWorkItem','Invoke-AdoWiql','Remove-AdoProfile','Save-AdoBuildLog','Set-AdoProfile','Test-AdoConnection','Update-AdoToolkit')
         foreach ($command in $commands) { $command.OutputType.Count | Should -BeGreaterThan 0 }
         (Get-Command Connect-Ado).ParameterSets.Name | Should -Contain 'ByUrl'
         (Get-Command Connect-Ado).ParameterSets.Name | Should -Contain 'ByProfile'

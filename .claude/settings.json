@@ -1,8 +1,7 @@
 {
   "permissions": {
     "deny": [
-      "Read(/**/.env)",
-      "Read(/**/.env.*)",
+      "Read(/**/.env*)",
       "Read(/**/secret/**)",
       "Read(/**/secrets/**)",
       "Read(/**/id_rsa*)",
@@ -17,8 +16,7 @@
       "Read(/**/.npmrc)",
       "Read(/**/.pypirc)",
       "Read(/**/.netrc)",
-      "Edit(/**/.env)",
-      "Edit(/**/.env.*)",
+      "Edit(/**/.env*)",
       "Edit(/**/secret/**)",
       "Edit(/**/secrets/**)",
       "Edit(/**/id_rsa*)",

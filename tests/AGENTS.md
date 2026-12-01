@@ -56,3 +56,6 @@ file, and its fixtures.
 - An acceptance test carries its real ID: `[Trait("Acceptance", "S5-3")]` or `-Tag 'S5-3'`.
   A test without an acceptance ID carries no tag, apart from the culture trait above.
 - Report goldens in `tests/Fixtures/Reports/` change only through the `update-goldens` skill.
+- An error signature's vectors are in `tests/Fixtures/Errors/signature-vectors.json`. Once their
+  scheme has shipped, a change that moves one is withdrawn, or raises `ErrorSignatureId.Scheme`
+  and is listed as a contract change in the release notes.

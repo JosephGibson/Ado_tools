@@ -299,7 +299,14 @@ public static class HtmlTestFailureRenderer
         private void Overview()
         {
             W("<section class=\"view\" id=\"overview\" data-view>\n"); Heading(2, L("Overview"));
-            if (model.Failures.Count == 0) { W("<p>"); T(L("NoFailures")); W("</p>\n</section>\n"); return; }
+            if (model.Failures.Count == 0)
+            {
+                // A build without a failed test shown may still be without errors of earlier builds.
+                W("<p>"); T(L("NoFailures")); W("</p>\n");
+                if (HasTriage) { W("<div class=\"glance\">\n"); TriagePanel(); W("</div>\n"); }
+                W("</section>\n");
+                return;
+            }
             W("<p data-no-matches hidden>"); T(L("NoMatches")); W("</p>\n");
             W("<div class=\"table-scroll\"><table class=\"failure-table\">\n"); TableHead(Columns.Bugs | Columns.Error);
             W("<tbody>\n");
@@ -330,7 +337,8 @@ public static class HtmlTestFailureRenderer
                 if (entries.All(static entry => entry.Class.IsGeneric)) onlyGeneric++;
             }
             bool tracked = failures.Any(static failure => failure.HasOpenBug);
-            if (fresh + recurring == 0 && common.Length == 0 && generic == 0 && !tracked && !Grouping.IsGrouped) return;
+            bool triage = HasTriage;
+            if (fresh + recurring == 0 && common.Length == 0 && generic == 0 && !tracked && !Grouping.IsGrouped && !triage) return;
             W("<div class=\"glance\">\n");
             if (fresh + recurring > 0)
             {
@@ -380,11 +388,49 @@ public static class HtmlTestFailureRenderer
                 }
                 W("</div>\n");
             }
+            if (triage) TriagePanel();
             if (Grouping.IsGrouped) GroupPanel();
             W("</div>\n");
         }
 
         private void GlancePanel(string heading) { W("<div class=\"glance-panel\">"); Heading(3, heading); }
+
+        // The history holds an earlier build, so each error has a trend to say, if only that it is
+        // unknown.
+        private bool HasWindow => model.History.Any(static build => !build.IsCurrent);
+
+        // Whether the errors say more than their text over the history: a trend that an earlier build
+        // tells, an error that this build no longer has, or a work item that names an error or tracks
+        // its tests.
+        private bool HasTriage => HasWindow && (model.Errors.EarlierErrors.Count > 0 || Clusters.Any(cluster => cluster.Error is { } error
+            && (TrendOf(error)?.Status is not (null or AdoErrorTrend.Unknown) || KnownStatus(cluster) != AdoKnownIssueStatus.None)));
+
+        // The errors by trend, those of earlier builds included, and the errors of this build that no
+        // work item names.
+        private void TriagePanel()
+        {
+            ErrorClusters.Cluster[] current = [.. Clusters.Where(static cluster => cluster.Error is not null)];
+            AdoErrorTrend[] statuses = [.. current.Select(cluster => TrendOf(cluster.Error!)?.Status ?? AdoErrorTrend.Unknown),
+                .. model.Errors.EarlierErrors.Select(static error => error.Trend.Status)];
+            GlancePanel(L("ErrorTrend")); W("<ul class=\"glance-counts\">");
+            foreach (AdoErrorTrend status in new[] { AdoErrorTrend.New, AdoErrorTrend.StillFailing, AdoErrorTrend.Flaky, AdoErrorTrend.Fixed, AdoErrorTrend.Unknown })
+            {
+                int count = statuses.Count(other => other == status);
+                if (count == 0) continue;
+                W("<li>");
+                if (status == AdoErrorTrend.Fixed) W("<a href=\"#fixed-errors\">");
+                TrendChip(status, null);
+                if (status == AdoErrorTrend.Fixed) W("</a>");
+                W(" <strong>" + N(count) + "</strong></li>");
+            }
+            // The errors of this build that no work item names nor bug tracks, when it has errors.
+            if (current.Length > 0)
+            {
+                W("<li><span class=\"known-none\">"); T(L("WithoutKnownIssue")); W("</span> <strong>");
+                T(current.Count(cluster => KnownStatus(cluster) == AdoKnownIssueStatus.None).ToString(Culture)); W("</strong></li>");
+            }
+            W("</ul></div>\n");
+        }
 
         private void GlanceName(AdoTestFailure failure)
         { W("<a class=\"glance-name\" href=\"#" + Anchor(failure) + "\" title=\""); T(failure.ShortName); W("\">"); T(failure.ShortName); W("</a>"); }
@@ -426,7 +472,20 @@ public static class HtmlTestFailureRenderer
         private void ByError()
         {
             W("<section class=\"view\" id=\"by-error\" data-view>\n"); Heading(2, L("ByError"));
-            if (model.Failures.Count == 0) { W("<p>"); T(L("NoFailures")); W("</p>\n</section>\n"); return; }
+            if (model.Failures.Count == 0)
+            {
+                // The errors of earlier builds that this build is known to be without, as the cmdlet lists them.
+                W("<p>"); T(L("NoFailures")); W("</p>\n");
+                if (model.Errors.EarlierErrors.Count > 0)
+                {
+                    W("<div class=\"table-scroll\"><table class=\"failure-table by-error\">\n");
+                    TableHead(Columns.Bugs | Columns.Errors);
+                    EarlierErrors(ColumnCount(Columns.Bugs | Columns.Errors));
+                    W("</table></div>\n");
+                }
+                W("</section>\n");
+                return;
+            }
             int generic = Clusters.Count(static cluster => cluster.IsGeneric);
             W("<p class=\"cluster-summary\">"); T(F(AdoMessage.TestReportLabelValue, L("DistinctErrors"), Clusters.Count(static cluster => cluster.Error is not null).ToString(Culture)));
             if (generic > 0) { W(" · "); T(F(AdoMessage.TestReportLabelValue, L("Generic"), generic.ToString(Culture))); }
@@ -456,13 +515,56 @@ public static class HtmlTestFailureRenderer
                 if (cluster.Error is null) { W(" <span class=\"cluster-line no-message\">"); T(L("NoErrorMessage")); W("</span>"); }
                 // The stylesheet cuts the line at the width of the table; its title holds all of it.
                 else { W(" <code class=\"cluster-line\" title=\""); T(WholeLine(cluster)); W("\">"); ClusterLine(cluster); W("</code>"); }
+                // The trend and the known issue end the line, which the stylesheet cuts before them.
+                if (cluster.Error is { } named)
+                {
+                    if (HasWindow) { W(" "); TrendChip(TrendOf(named)?.Status ?? AdoErrorTrend.Unknown, TrendOf(named)); }
+                    W(" "); KnownChip(KnownOf(named), cluster.Tracked(), cluster.PrimaryCount);
+                }
                 W("</div></th></tr>\n");
-                if (cluster.Members.Count > 1 || cluster.Error is { Forms.Count: > 1 }) ClusterFacts(cluster, span);
+                if (cluster.Members.Count > 1 || cluster.Error is not null) ClusterFacts(cluster, span);
                 foreach (ErrorClusters.Member member in cluster.Members)
                     Row(member.Failure, columns, strip: false, values: (columns & Columns.Values) != 0 ? Values(cluster, member) : null, related: !member.IsPrimary, member: member);
                 W("</tbody>\n");
             }
+            EarlierErrors(span);
             W("</table></div>\n</section>\n");
+        }
+
+        // The errors of earlier builds that this build is known to be without, after the errors of
+        // this build. No test of this build has them, so a group holds no row of a test, and neither
+        // the filters nor the script that hides an empty error group act on it.
+        private void EarlierErrors(int span)
+        {
+            IReadOnlyList<EarlierError> earlier = model.Errors.EarlierErrors;
+            if (earlier.Count == 0) return;
+            W("<tbody class=\"fixed-section\" id=\"fixed-errors\"><tr class=\"group-heading\"><th scope=\"rowgroup\" colspan=\"" + N(span) + "\">");
+            T(L("FixedErrors")); W(" <span class=\"section-note\">"); T(L("FixedNote")); W("</span></th></tr></tbody>\n");
+            for (int index = 0; index < earlier.Count; index++)
+            {
+                EarlierError error = earlier[index];
+                ErrorSignature form = error.Form;
+                W("<tbody class=\"fixed-error\" id=\"x-" + N(index + 1) + "\"><tr class=\"cluster-heading\"><th scope=\"rowgroup\" colspan=\"" + N(span) + "\"><div class=\"cluster-head\">");
+                W("<span class=\"cluster-count\">"); T(error.Tests.Count.ToString(Culture)); W("</span>");
+                int skip = 0;
+                if (form.Rule is { } rule)
+                { W(" <span class=\"cluster-rule\" title=\""); T(F(AdoMessage.TestReportLabelValue, L("Rule"), RuleName(rule))); W("\">"); T(RuleName(rule)); W("</span>"); }
+                else if (form.PrefixType is { } type) { W(" <code class=\"exception-type\" title=\""); T(type); W("\">"); T(ErrorClusters.ShortType(type)); W("</code>"); skip = form.PrefixLength; }
+                string line = form.Line[Math.Min(skip, form.Line.Length)..];
+                W(" <code class=\"cluster-line\" title=\""); T(line); W("\">"); T(line.Length > MaximumSummaryCharacters ? Shorten(line, MaximumSummaryCharacters) + "…" : line); W("</code> ");
+                TrendChip(error.Trend.Status, error.Trend);
+                if (error.KnownIssues.Count > 0) { W(" "); KnownChip(error.KnownIssues, [], 0); }
+                W("</div></th></tr>\n<tr class=\"cluster-facts\"><td colspan=\"" + N(span) + "\"><div class=\"facts\"><span class=\"fact-group\"><span class=\"fact\">");
+                string[] names = [.. error.Tests.Select(static test => AttemptGrouper.ShortName(test.Name, null))];
+                T(F(AdoMessage.TestReportLabelValue, L("Tests"), string.Join(", ", names.Take(5)) + (names.Length > 5 ? " +" + (names.Length - 5).ToString(Culture) : "")));
+                W("</span>");
+                if (error.ListedByText) { W("<span class=\"fact\">"); T(L("ListedByText")); W("</span>"); }
+                W("</span>");
+                TrendFacts(error.Trend);
+                KnownFacts(error.KnownIssues);
+                SignatureFact([error.Signature]);
+                W("</div></td></tr></tbody>\n");
+            }
         }
 
         // The tests whose primary error this is, then "+n" for the other tests that had it.
@@ -614,12 +716,47 @@ public static class HtmlTestFailureRenderer
         }
 
         // What the tests of a cluster share: outcome, trend, bugs, groups and the frame where they
-        // fail, then, in the same row, a sample of the first test's message, which takes the full width
-        // under the row when it is opened.
+        // fail; then what names its error: its most common values, its builds, its known issues and its
+        // signature; then, in the same row, a sample of the first test's message, which takes the full
+        // width under the row when it is opened. A group of one test with one wording shows what names
+        // its error only, since its row says the rest.
         private void ClusterFacts(ErrorClusters.Cluster cluster, int span)
         {
             AdoTestFailure[] tests = [.. cluster.Members.Select(static member => member.Failure)];
-            W("<tr class=\"cluster-facts\"><td colspan=\"" + N(span) + "\"><div class=\"facts\"><span class=\"fact-group\">");
+            W("<tr class=\"cluster-facts\"><td colspan=\"" + N(span) + "\"><div class=\"facts\">");
+            if (cluster.Members.Count > 1 || cluster.Error is { Forms.Count: > 1 }) SharedFacts(cluster, tests);
+            if (cluster.Error is { } error)
+            {
+                IReadOnlyList<(string Value, int Count)> common = cluster.CommonValues();
+                if (common.Count > 0)
+                {
+                    W("<span class=\"fact-group\"><span class=\"fact\">"); T(L("CommonValues"));
+                    foreach ((string value, int count) in common.Take(GlanceItems))
+                    {
+                        W(" <code title=\""); T(value); W("\">"); T(value.Length > LabelCharacters ? Shorten(value, LabelCharacters) + "…" : value);
+                        W("</code> <strong>"); T(F(AdoMessage.TestReportCountOf, count, cluster.Members.Count)); W("</strong>");
+                    }
+                    W("</span></span>");
+                }
+                TrendFacts(TrendOf(error));
+                KnownFacts(KnownOf(error));
+                SignatureFact(error.Signatures);
+            }
+            // The latest attempt that had this error, which need not be the test's latest error.
+            ErrorClusters.Member first = cluster.Representative;
+            if ((cluster.Members.Count > 1 || cluster.Error is { Forms.Count: > 1 }) && first.Attempt?.ErrorMessage is { Length: > 0 } message)
+            {
+                W("<details class=\"cluster-sample\"><summary>"); T(F(AdoMessage.TestReportLabelValue, L("SampleMessage"), first.Failure.ShortName)); W("</summary>");
+                Code(Sample(message), CodeLanguage.ErrorMessage); W("</details>");
+            }
+            W("</div></td></tr>\n");
+        }
+
+        // The facts that the tests of a cluster share: outcome, trend, bugs, groups, wordings and the
+        // frame where they fail.
+        private void SharedFacts(ErrorClusters.Cluster cluster, AdoTestFailure[] tests)
+        {
+            W("<span class=\"fact-group\">");
             foreach ((AdoTestHistoryOutcome status, string label) in new[] { (AdoTestHistoryOutcome.Failed, L("Failed")), (AdoTestHistoryOutcome.Flaky, L("Flaky")) })
             {
                 int count = tests.Count(test => Status(test) == status);
@@ -680,14 +817,127 @@ public static class HtmlTestFailureRenderer
             // How far the error spreads: the classes of its tests.
             int classes = tests.Select(static test => AttemptGrouper.ClassName(test.TestName)).Distinct(StringComparer.Ordinal).Count();
             W("<span class=\"fact\">"); T(L("Classes")); W(" <strong>" + N(classes) + "</strong></span></span>");
-            // The latest attempt that had this error, which need not be the test's latest error.
-            ErrorClusters.Member first = cluster.Representative;
-            if (first.Attempt?.ErrorMessage is { Length: > 0 } message)
+        }
+
+        private ErrorTrend? TrendOf(ErrorClass error) => error.Id < model.Errors.Trends.Count ? model.Errors.Trends[error.Id] : null;
+
+        private IReadOnlyList<ErrorKnownIssue> KnownOf(ErrorClass error) => error.Id < model.Errors.KnownIssues.Count ? model.Errors.KnownIssues[error.Id] : [];
+
+
+        private AdoKnownIssueStatus KnownStatus(ErrorClusters.Cluster cluster) =>
+            cluster.Error is { } error ? KnownIssueMatcher.Status(KnownOf(error), cluster.Tracked()) : AdoKnownIssueStatus.None;
+
+        // An error's trend, titled with the builds where it was first and last seen when the first is
+        // an earlier one.
+        private void TrendChip(AdoErrorTrend status, ErrorTrend? trend)
+        {
+            (string css, string label) = status switch
             {
-                W("<details class=\"cluster-sample\"><summary>"); T(F(AdoMessage.TestReportLabelValue, L("SampleMessage"), first.Failure.ShortName)); W("</summary>");
-                Code(Sample(message), CodeLanguage.ErrorMessage); W("</details>");
+                AdoErrorTrend.New => ("trend-error-new", L("TrendNewError")),
+                AdoErrorTrend.StillFailing => ("trend-still", L("TrendStillFailing")),
+                AdoErrorTrend.Flaky => ("trend-flaky", L("TrendFlaky")),
+                AdoErrorTrend.Fixed => ("trend-fixed", L("TrendFixed")),
+                _ => ("trend-none", L("TrendUnknown")),
+            };
+            W("<span class=\"trend error-trend " + css + "\"");
+            if (trend?.FirstSeen is { IsCurrent: false } first && trend.LastSeen is { } last)
+            { W(" title=\""); T(F(AdoMessage.TestReportFirstSeen, first.BuildNumber) + " · " + F(AdoMessage.TestReportLastSeen, last.BuildNumber)); W("\""); }
+            W(">"); T(label); W("</span>");
+        }
+
+        // Whether a work item names the error: its known issues, else the bug that tracks most of the
+        // tests whose primary error it is, with how many of them, else none.
+        private void KnownChip(IReadOnlyList<ErrorKnownIssue> known, IReadOnlyList<(AdoTestBug Bug, int Tests)> tracked, int tests)
+        {
+            if (known.Count > 0)
+            {
+                W("<span class=\"known-issue\">");
+                string[] parts = F(AdoMessage.TestReportKnownIssue, "\u0001").Split('\u0001');
+                T(parts[0]); KnownMarker(known[0]); T(parts[1]);
+                More(known.Skip(1).Select(static issue => issue.Id));
+                W("</span>");
             }
-            W("</div></td></tr>\n");
+            else if (tracked.Count > 0)
+            {
+                W("<span class=\"known-tracked\">");
+                string[] parts = F(AdoMessage.TestReportTrackedBy, "\u0001", tracked[0].Tests, tests).Split('\u0001');
+                T(parts[0]); BugChip(tracked[0].Bug); T(parts[1]);
+                More(tracked.Skip(1).Select(static item => item.Bug.Id));
+                W("</span>");
+            }
+            else { W("<span class=\"known-none\">"); T(L("NoKnownIssue")); W("</span>"); }
+        }
+
+        // "+n" after a chip, titled with the other work items.
+        private void More(IEnumerable<int> ids)
+        {
+            int[] others = [.. ids];
+            if (others.Length == 0) return;
+            W(" <span class=\"bug-more\" title=\""); T(string.Join(", ", others.Select(id => "#" + id.ToString(Culture)))); W("\">+" + N(others.Length) + "</span>");
+        }
+
+        // A work item that names an error, linked to it in its own project: dashed once closed, grey
+        // when the set did not read it.
+        private void KnownMarker(ErrorKnownIssue issue)
+        {
+            AdoTestBug? bug = issue.Bug;
+            bool unread = bug?.IsOpen is null;
+            W("<a class=\"" + (unread ? "bug-marker bug-unread" : bug!.IsOpen == false ? "known-marker known-closed" : "known-marker") + "\" rel=\"noreferrer\" href=\"");
+            T(AdoWebLinks.WorkItem(Collection, bug?.TeamProject ?? Project, issue.Id).AbsoluteUri); W("\" title=\"");
+            T(unread ? L("BugNotRead") : bug!.State is { } state ? Joined(bug.Title, state) : bug.Title ?? ""); W("\">#"); T(issue.Id.ToString(Culture)); W("</a>");
+        }
+
+        // The earlier builds where the error was seen first and, for an error of earlier builds, last,
+        // and how many tests had it in each build of the history: a number, 0 when its tests ran
+        // without it, ? when that is not known.
+        private void TrendFacts(ErrorTrend? trend)
+        {
+            if (trend is not { Builds.Count: > 1 }) return;
+            W("<span class=\"fact-group\">");
+            if (trend.FirstSeen is { IsCurrent: false } first) { W("<span class=\"fact\">"); T(F(AdoMessage.TestReportFirstSeen, first.BuildNumber)); W("</span>"); }
+            if (trend.LastSeen is { IsCurrent: false } last) { W("<span class=\"fact\">"); T(F(AdoMessage.TestReportLastSeen, last.BuildNumber)); W("</span>"); }
+            W("<span class=\"fact\">"); T(L("TestsPerBuild")); W(" <span class=\"trend-builds\">");
+            foreach (ErrorTrendBuild build in trend.Builds)
+            {
+                (string css, string text) = build.Presence switch
+                {
+                    AdoErrorPresence.Present => ("present", build.Tests.ToString(Culture)),
+                    AdoErrorPresence.Absent => ("absent", "0"),
+                    _ => ("unknown", "?"),
+                };
+                W("<span class=\"trend-build presence-" + css + (build.IsCurrent ? " this-build" : "") + "\" title=\""); T(build.BuildNumber); W("\">"); T(text); W("</span>");
+            }
+            W("</span></span></span>");
+        }
+
+        // Each work item that names the error: its title and state as the set read them, when it was
+        // closed, and whether that was before this build was queued.
+        private void KnownFacts(IReadOnlyList<ErrorKnownIssue> known)
+        {
+            if (known.Count == 0) return;
+            W("<span class=\"fact-group\">");
+            foreach (ErrorKnownIssue issue in known)
+            {
+                W("<span class=\"fact fact-known\">"); KnownMarker(issue);
+                if (issue.Bug is { IsOpen: not null } bug)
+                {
+                    if (bug.Title is not null) { W(" <span class=\"bug-title\">"); T(bug.Title); W("</span>"); }
+                    if (bug.State is not null) { W(" <span class=\"bug-state\">"); T(bug.State); W("</span>"); }
+                    if (bug is { IsOpen: false, ClosedDate: { } closed })
+                    { W(" <span class=\"bug-closed\">"); T(F(AdoMessage.TestReportClosedOn, ReportTime.InOffset(closed, model.GeneratedAt.Offset).ToString("d", Culture))); W("</span>"); }
+                    if (issue.ClosedBeforeBuild) { W(" <strong class=\"closed-before\">"); T(L("ClosedBeforeBuild")); W("</strong>"); }
+                }
+                else { W(" <span class=\"bug-unread\">"); T(L("BugNotRead")); W("</span>"); }
+                W("</span>");
+            }
+            W("</span>");
+        }
+
+        // The signatures of the error as one text to select and paste, titled with where they go.
+        private void SignatureFact(IReadOnlyList<string> signatures)
+        {
+            W("<span class=\"fact-group\"><span class=\"fact fact-signature\" title=\""); T(L("SignatureHint")); W("\">");
+            T(signatures.Count > 1 ? L("Signatures") : L("Signature")); W(" <code class=\"signature\">"); T(string.Join(" ", signatures)); W("</code></span></span>");
         }
 
         // The start of a message: at most SampleLines lines and SampleCharacters characters, then a

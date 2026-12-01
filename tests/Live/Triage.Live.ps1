@@ -35,13 +35,15 @@ function Invoke-AdoTriageRequest {
     return $response
 }
 
+# A list walked to its end within 50 pages. The first page holds one item, so that a list of two or
+# more continues; each token is then followed with pages of up to 1,000 items, which reach the end of
+# a project's builds within the ceiling. Continued: a token came back and was followed.
 function Get-AdoTriagePageSummary {
     param([Parameter(Mandatory = $true)][string] $BaseUri)
     $seen = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
     $token = $null
     for ($page = 0; $page -lt 50; $page++) {
-        $query = 'api-version=6.0&%24top=1'
-        if ($null -ne $token) { $query += '&continuationToken=' + [uri]::EscapeDataString($token) }
+        $query = if ($null -eq $token) { 'api-version=6.0&%24top=1' } else { 'api-version=6.0&%24top=1000&continuationToken=' + [uri]::EscapeDataString($token) }
         $response = Invoke-AdoTriageRequest -Uri ($BaseUri + '?' + $query)
         $data = $response.Content | ConvertFrom-Json
         if ($null -eq $data -or $null -eq $data.PSObject.Properties['value']) { throw 'INVALID_PAGE' }

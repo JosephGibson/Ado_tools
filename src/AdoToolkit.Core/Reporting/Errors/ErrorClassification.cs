@@ -14,6 +14,13 @@ internal sealed class ErrorClassification
     // Each test's primary error against its previous failed build, in the order of Profiles; null
     // when nothing can be said.
     internal IReadOnlyList<ErrorComparison?> Comparisons { get; init; } = [];
+    // Each error over the builds of the history, in the order of Classes.
+    internal IReadOnlyList<ErrorTrend> Trends { get; init; } = [];
+    // The errors of earlier builds that this build is known to be without, the most recently seen
+    // first.
+    internal IReadOnlyList<EarlierError> EarlierErrors { get; init; } = [];
+    // The work items that name each error, in the order of Classes, each list in ID order.
+    internal IReadOnlyList<IReadOnlyList<ErrorKnownIssue>> KnownIssues { get; init; } = [];
 
     internal static ErrorClassification Empty { get; } = new() { Profiles = [], Classes = [] };
 }

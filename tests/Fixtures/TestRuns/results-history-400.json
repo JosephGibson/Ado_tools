@@ -12,7 +12,8 @@
       "outcome": "Failed",
       "automatedTestName": "Contoso.Orders.Tests.OrderTests.Totals",
       "automatedTestStorage": "Contoso.Orders.Tests.dll",
-      "errorMessage": "Expected 19,99."
+      "errorMessage": "Expected 19,99.",
+      "stackTrace": "   at Contoso.Orders.Tests.OrderTests.Totals() in C:\\agent\\_work\\1\\s\\OrderTests.cs:line 31"
     }
   ]
 }

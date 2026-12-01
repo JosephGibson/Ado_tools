@@ -2,7 +2,7 @@
 
 PowerShell toolkit for Azure DevOps Server 2020: compiled C# cmdlets for work items, Test Case reports, bulk test export, and pipeline failure triage.
 
-**Version 0.12.5** · Windows · PowerShell 7.6 · Azure DevOps Server 2020 · English and French
+**Version 0.13.0** · Windows · PowerShell 7.6 · Azure DevOps Server 2020 · English and French
 
 AdoToolkit is a compiled PowerShell module for an on-premises Azure DevOps Server
 2020 collection. It signs in with your Windows identity and only reads from Azure
@@ -32,7 +32,7 @@ every change, the validation evidence and the remaining work-PC checks.
 | Test Cases | Plans and suite trees; Test Cases with recursively expanded Shared Steps, parameters and diagnostics | `Get-AdoTestPlan`, `Get-AdoTestSuite`, `Get-AdoTestCase` |
 | Reports and bulk export | One HTML, Markdown or JSON document for a Test Case, a suite tree or a WIQL result | `Export-AdoTestCase` |
 | Pipeline triage | Build lookup by definition and branch, deepest timeline failures, byte-exact log downloads | `Get-AdoBuildDefinition`, `Get-AdoBuild`, `Get-AdoBuildTimeline`, `Get-AdoBuildFailure`, `Save-AdoBuildLog` |
-| Failed-test reports | Failed and flaky tests with every attempt, grouped by stage, job or test run, their open bugs, run history, and a searchable HTML report with JSON and text attachments, or a flat CSV file for a spreadsheet | `Get-AdoTestRun`, `Get-AdoBuildTestFailure`, `Export-AdoBuildTestFailure` |
+| Failed-test reports | Failed and flaky tests with every attempt, grouped by stage, job or test run, their open bugs, run history, and a searchable HTML report with JSON and text attachments, or a flat CSV file for a spreadsheet; their errors with a signature, the work item that names each and its trend over the earlier builds | `Get-AdoTestRun`, `Get-AdoBuildTestFailure`, `Get-AdoBuildTestError`, `Export-AdoBuildTestFailure` |
 | Updates | The newest GitHub release, checked against both of its SHA-256 checksums and installed beside the running copy, module-only or portable | `Update-AdoToolkit` |
 
 ## Requirements
@@ -100,6 +100,9 @@ Get-AdoTestCase -PlanId 10 -SuiteId 11 -Recurse | Export-AdoTestCase -Open
 # (add -IncludeFlaky to Export-AdoBuildTestFailure to list flaky tests too)
 Get-AdoBuildTestFailure -Definition 'Web CI' -Branch main -Result Failed |
     Export-AdoBuildTestFailure -Path .\reports -Open
+
+# Its errors, with their known issue and their trend over the earlier builds
+Get-AdoBuildTestFailure -Definition 'Web CI' -Branch main -Result Failed | Get-AdoBuildTestError
 
 # The failed tasks of the same build
 Get-AdoBuild -Definition 'Web CI' -Branch main -Latest -Result Failed | Get-AdoBuildFailure

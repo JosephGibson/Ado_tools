@@ -8,7 +8,7 @@ documentation starts at the [README](../../README.md).
 | Document | Contents |
 | --- | --- |
 | [ado-toolkit-spec.md](ado-toolkit-spec.md) | Technical specification v1.0: architecture, behavior, security, testing, packaging, design decisions, open questions and the verification ledger |
-| [plans/](plans/README.md) | Slice plans, session evidence, the Server 2020 audit fixes and the 0.8.0, 0.8.5, 0.9.15, 0.10.5 and 0.11.0 plans |
+| [plans/](plans/README.md) | Slice plans, session evidence, the Server 2020 audit fixes and the 0.8.0, 0.8.5, 0.9.15, 0.10.5, 0.11.0, 0.11.5, 0.12.0, 0.12.5 and 0.13.0 plans |
 | [design.md](design.md) | Design rationale for the first version of the developer tooling in `tools/` |
 | [release-0.2.0.md](release-0.2.0.md) | 0.2.0 release audit: findings, Server 2020 REST contracts and the rules for work-PC live checks |
 | [release-0.3.0.md](release-0.3.0.md) | 0.3.0 release notes: failed-test report changes and the portable release |
@@ -29,6 +29,7 @@ documentation starts at the [README](../../README.md).
 | [release-0.10.5.md](release-0.10.5.md) | 0.10.5 release notes: the quality pass, 22 review fixes with plain-text console tables and typed errors for bodies that do not decompress, and faster tests |
 | [release-0.11.0.md](release-0.11.0.md) | 0.11.0 release notes: `Update-AdoToolkit`, the newest GitHub release installed beside the running copy after checking both of its SHA-256 checksums, and V-38 |
 | [release-0.11.5.md](release-0.11.5.md) | 0.11.5 release notes: change fragments written with each change, three scripts that prepare, check and finish a release, the slim release skill and an isolated lint; no product change |
+| [release-0.12.0.md](release-0.12.0.md) | 0.12.0 release notes: the error classifier of the failed-test report: every failed attempt grouped by error, a primary error per test, generic errors set apart, English and French wordings joined, `reporting.errorRules`, four CSV columns, the previous build's error and V-39 to V-42 |
 
 Release notes for the current and the previous version are in `docs/`.
 
@@ -48,7 +49,8 @@ Comments in `src/`, `tests/` and `tools/`, test tags and cmdlet help notes cite 
 | `V-34` to `V-36` | Server 2020 behavior that `tests/Live/Probes.Live.ps1` probes for the next version: result lists with details, compressed responses and the attachments of sub-results, under [Known limitations](release-0.8.0.md#known-limitations) in the 0.8.0 notes |
 | `V-37` | `System.CreatedDate` and `System.AssignedTo` in a work item batch field projection, and the shape of the identity, under [Known limitations](release-0.9.15.md#known-limitations) in the 0.9.15 notes |
 | `V-38` | Whether the work network's proxy lets `Update-AdoToolkit` reach `api.github.com`, `github.com` and `release-assets.githubusercontent.com`, checked by `tests/Live/Update.Live.ps1`, under [Known limitations](release-0.11.0.md#known-limitations) in the 0.11.0 notes |
-| `V-39` to `V-42` | The error classifier of the failed-test report on Server 2020 and its agents: the error message in result listings, checked by `tests/Live/Probes.Live.ps1`, the MSTest texts in each language, the French Windows and .NET Framework texts, and the browser driver texts, under [Known limitations](../release-0.12.0.md#known-limitations) in the 0.12.0 notes |
+| `V-39` to `V-42` | The error classifier of the failed-test report on Server 2020 and its agents: the error message in result listings, checked by `tests/Live/Probes.Live.ps1`, the MSTest texts in each language, the French Windows and .NET Framework texts, and the browser driver texts, under [Known limitations](release-0.12.0.md#known-limitations) in the 0.12.0 notes |
 | `V-43` | Whether the Playwright version on the agents writes the message forms that the error classifier reads, and whether the stored error message keeps the call log, under [Known limitations](../release-0.12.5.md#known-limitations) in the 0.12.5 notes |
+| `V-44` to `V-46` | The triage of the failed-test report on Server 2020 and its agents: the stack trace in result listings and the tags, closing date and work items of any type in a work item batch, checked by `tests/Live/Probes.Live.ps1`, and the French texts that the four new generic rules read, under [Known limitations](../release-0.13.0.md#known-limitations) in the 0.13.0 notes |
 | `S0-n` to `S5-n` | An [acceptance criterion](ado-toolkit-spec.md#22-delivery-slices-and-acceptance-criteria), §22; also a test tag |
 | `F01` to `F16` | A finding in [plans/server-2020-audit-fixes.md](plans/server-2020-audit-fixes.md) |

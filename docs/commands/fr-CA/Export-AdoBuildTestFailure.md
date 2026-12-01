@@ -4,7 +4,7 @@ external help file: AdoToolkit.PowerShell.dll-Help.xml
 HelpUri: ''
 Locale: fr-CA
 Module Name: AdoToolkit
-ms.date: 10-08-2026
+ms.date: 11-30-2026
 PlatyPS schema version: 2024-05-01
 title: Export-AdoBuildTestFailure
 ---
@@ -44,7 +44,9 @@ pastille mène aux résultats de tests de ce build et son titre indique le nombr
 consécutifs. Rien n’est indiqué lorsque le build précédent n’a pas pu être lu, n’a pas exécuté
 le test ou l’a terminé avec un autre résultat. Sous le tableau, des encadrés résument le
 build, soit les tests nouveaux et récurrents, les erreurs les plus fréquentes, les tests avec
-une erreur générique, les tests sans bogue ouvert et, lorsque les tentatives sont regroupées,
+une erreur générique, les tests sans bogue ouvert, les erreurs par tendance lorsque
+l’historique contient un build antérieur et qu’une erreur a une tendance, un problème
+connu ou un bogue qui suit ses tests et, lorsque les tentatives sont regroupées,
 chaque groupe. Séries et historique
 présente l’historique des exécutions sous forme de graphique et de tableau des builds, puis
 liste les séries de tests du build avec leur ID, les numéros de
@@ -60,12 +62,21 @@ en file du build, et la personne à qui il est assigné ou Non assigné, et ses 
 chaque nom de fichier une seule fois, tiré de la dernière tentative qui l’a. Le champ En échec
 depuis d’une tentative nomme ce build par son numéro lorsqu’il figure dans l’historique. Par
 erreur regroupe les mêmes lignes selon l’erreur. Chaque erreur d’une tentative en échec forme
-un groupe, sans tenir compte des URL, des GUID, des chemins, des ID hexadécimaux, des nombres,
-de la casse, des accents ni des valeurs qu’indique un message de framework reconnu, comme une
+un groupe, sans tenir compte des URL, des GUID, des chemins, des ID hexadécimaux, des heures suivies d’AM ou de PM, des nombres,
+de la casse, des accents, de l’espacement avant le deux-points qui suit le type d’une exception
+ni des valeurs qu’indique un message de framework reconnu, comme une
 valeur réelle, et les formulations anglaise et française d’une même erreur forment un seul
 groupe lorsqu’un test a échoué avec les deux au même endroit. L’URL de page qu’attend une
 assertion Playwright compte cependant par son chemin, sans l’hôte, la requête ni le fragment, et
-sans tenir compte d’un segment qui n’est qu’un nombre ou un ID. Un test est listé sous son erreur
+sans tenir compte d’un segment qui n’est qu’un nombre ou un ID. Un échec d’initialisation ou de
+nettoyage de MSTest ou de NUnit, et une exception dont le texte indique seulement qu’elle en
+contient d’autres, comme AggregateException, comptent comme l’erreur qu’ils contiennent, avec
+leur propre texte après la ligne de cette erreur. Une erreur que rien n’identifie, comme une
+assertion MSTest, NUnit ou xUnit qui n’attend qu’un nombre ou True sans message propre au test,
+ou une exception avec l’un des messages anglais propres au runtime, est distinguée par la méthode
+du code propre au test où elle a échoué ou, avec MSTest 4 et NUnit 4, qui écrivent l’appel, par
+l’assertion telle que le test l’a écrite; une assertion Playwright est distinguée par son
+élément. Un test est listé sous son erreur
 principale, la plus fréquente des siennes une fois les erreurs génériques mises à part, et
 atténué sous ses autres erreurs; sa colonne Erreurs indique sur une ligne combien de tentatives
 en échec ont eu l’erreur et mène aux autres. Les erreurs génériques, que nomme une règle intégrée ou une
@@ -74,8 +85,25 @@ groupe nomme son type d’exception ou sa règle et affiche sur une ligne, coup�
 tableau et entière lorsque le pointeur s’y arrête, la ligne de son premier test, avec les lignes
 Expected et Actual d’un message xUnit ou NUnit reconnu et, pour un message Playwright reconnu,
 l’élément qu’il a attendu, lu dans son journal des appels, en marquant les parties qui diffèrent
-d’un test à l’autre; un groupe de deux tests ou plus, ou d’une erreur à plusieurs
-formulations, indique ce que ses tests ont en commun et présente un exemple de message.
+d’un test à l’autre, puis, lorsque l’historique contient un build antérieur, la tendance de l’erreur
+au fil des builds de l’historique : Nouvelle, Toujours en échec, Instable d’un build à l’autre,
+Corrigée ou Tendance inconnue; et si un élément de travail nomme l’erreur : Problème connu #n
+lorsqu’une entrée de reporting.knownIssues pour la collection de l’ensemble la nomme, par
+signature ou par motif, ou qu’un élément de travail de l’ensemble contient l’une de ses
+signatures dans son titre ou ses balises, Suivi par #n (k des m tests) lorsque seul un bogue
+ouvert des tests dont elle est l’erreur principale les suit, et Aucun problème connu dans les
+autres cas. Un groupe de deux tests ou plus, ou d’une erreur à plusieurs formulations, indique
+ce que ses tests ont en commun, avec la valeur la plus fréquente de chaque partie qui diffère,
+et présente un exemple de message; chaque erreur indique, lorsque l’historique contient un
+build antérieur, le build antérieur où elle a été vue pour la première fois et ses tests dans
+chaque build de l’historique, puis les éléments de travail qui la nomment, avec Fermé avant ce
+build lorsque l’un d’eux a été fermé avant la mise en file du build, et sa signature, comme
+e1-3c5e5a75c58d5dfe, identique dans tous les builds, à indiquer dans le titre ou les balises
+d’un bogue ou dans reporting.knownIssues. Les Erreurs corrigées suivent toutes les erreurs du
+build, et s’affichent aussi dans un build sans test en échec : les erreurs de builds antérieurs
+dont on sait que ce build est exempt, avec les tests qui les ont eues. Dans Vue d’ensemble,
+l’encadré Tendance de l’erreur compte les erreurs par tendance et, lorsque le rapport affiche
+des erreurs du build, celles marquées Aucun problème connu.
 Bogues ouverts s’ouvre sur une ligne qui compte les bogues qu’elle liste et combien d’entre eux
 ont été ouverts après la mise en file du build, le second décompte étant omis lorsque le build
 n’a pas d’heure de mise en file, puis liste chaque bogue une fois, sur une ligne avec le jour
@@ -186,7 +214,7 @@ d’en-tête, puis une ligne par test du rapport, dans l’ordre du rapport, les
 n’étant inclus qu’avec `-IncludeFlaky`. Les colonnes, dans cet ordre, sont Build, Ordinal,
 Test, Title, Classification, Attempts, Latest error, Owner, Priority, Test case ID,
 Test case state, Open bugs, Bug IDs, Bug states, New, Since, Primary error, Error kind,
-Error rule et Distinct errors. Build est l’ID du build et
+Error rule, Distinct errors, Error signature, Known issues et Error trend. Build est l’ID du build et
 Ordinal, le numéro du test dans le rapport. Test est le nom complet du test. Classification
 vaut Failed ou Flaky. Attempts compte les tentatives du test. Latest error est le message
 entier de l’erreur dont le tableau du rapport affiche la première ligne, avec ses sauts de
@@ -205,8 +233,14 @@ est le message entier de l’erreur principale du test, celle sous laquelle Par 
 le test, tiré de la dernière tentative qui l’a eue. Error kind vaut Specific, ou Generic pour
 une erreur que nomme une règle générique. Error rule nomme la règle qui a nommé cette erreur,
 soit une règle de reporting.errorRules par son nom, soit une règle intégrée par son ID, comme
-ConnectionRefused. Distinct errors compte les erreurs des tentatives en échec du test. Pour un
-test sans message d’erreur, les trois premières sont vides et Distinct errors vaut 0.
+ConnectionRefused. Distinct errors compte les erreurs des tentatives en échec du test.
+Error signature énumère chaque signature de l’erreur principale, une par formulation, et
+Known issues, les ID des éléments de travail qui la nomment, les valeurs étant séparées par
+un point-virgule et une espace; un bogue qui ne fait que suivre le test figure dans Bug IDs,
+et non dans Known issues. Error trend est la tendance de l’erreur principale au fil des
+builds de l’historique : New, StillFailing, Flaky ou Unknown. Pour un test sans message
+d’erreur, Primary error, Error kind, Error rule, Error signature, Known issues et Error trend
+sont vides et Distinct errors vaut 0.
 
 Les noms de l’en-tête sont en anglais dans toutes les cultures. Les nombres et True ou False
 suivent la culture invariante, et les dates sont au format yyyy-MM-dd; le texte d’Azure DevOps
@@ -555,10 +589,12 @@ Le rapport ou le fichier CSV validé et enregistré. Lorsque des pièces jointes
 
 ## NOTES
 
-Nécessite PowerShell 7.6 sous Windows et Azure DevOps Server 2020. Les pièces jointes téléchargées sont des données de travail et restent sur cet ordinateur. La façon dont Server 2020 répond à plusieurs téléchargements simultanés n’a pas été confirmée au travail (V-33). Avec -Verbose, chaque étape de l’exportation écrit une ligne indiquant sa durée en millisecondes : les téléchargements des pièces jointes, avec les fichiers écrits et les requêtes envoyées; le rapport produit, avec sa taille en octets; la vérification du rapport; et sa mise en place, qui supprime aussi les dossiers de pièces jointes antérieurs. Lorsque rien n’est téléchargé, la ligne des téléchargements reste à sa place avec 0 fichier et 0 requête. Une dernière ligne indique le build, les pièces jointes téléchargées, les requêtes et la durée écoulée. Les routes, la version et les champs des pièces jointes restent à confirmer sur le serveur (V-23), tout comme les noms de phase, de travail et de série utilisés pour le regroupement et le suffixe de nouvelle tentative des noms de série (V-19), et le comportement des navigateurs avec des fichiers locaux reste à confirmer selon la stratégie du navigateur au travail (V-27). Le fait que Server 2020 renvoie la date de création et la personne assignée d’un bogue dans une projection de champs d’un lot d’éléments de travail n’a pas été observé au travail (V-37); sans eux, la ligne d’un bogue n’affiche ni jour, ni marque ✦, ni personne assignée, sans avertissement. Dans Par erreur, la ligne d’un test indique aussi si les messages d’erreur que son précédent build en échec a répertoriés comprennent une formulation de son erreur principale, d’après les ErrorMessages de son historique; rien n’est indiqué lorsque la comparaison pourrait être erronée, et le fait que Server 2020 répertorie les messages n’a pas été confirmé au travail (V-39). Les textes français de Windows et de .NET Framework dont les règles génériques intégrées auraient besoin (V-41) et les textes de chromedriver (V-42) ne sont pas confirmés au travail, pas plus que les textes de MSTest que les agents produisent dans chaque langue, dont dépend la réunion des formulations anglaises et françaises (V-40), ni le fait que la version de Playwright des agents écrive les formes que le rapport reconnaît et garde le journal des appels dans son message d’erreur (V-43).
+Nécessite PowerShell 7.6 sous Windows et Azure DevOps Server 2020. Les pièces jointes téléchargées sont des données de travail et restent sur cet ordinateur. La façon dont Server 2020 répond à plusieurs téléchargements simultanés n’a pas été confirmée au travail (V-33). Avec -Verbose, chaque étape de l’exportation écrit une ligne indiquant sa durée en millisecondes : les téléchargements des pièces jointes, avec les fichiers écrits et les requêtes envoyées; le rapport produit, avec sa taille en octets; la vérification du rapport; et sa mise en place, qui supprime aussi les dossiers de pièces jointes antérieurs. Lorsque rien n’est téléchargé, la ligne des téléchargements reste à sa place avec 0 fichier et 0 requête. Une dernière ligne indique le build, les pièces jointes téléchargées, les requêtes et la durée écoulée. Les routes, la version et les champs des pièces jointes restent à confirmer sur le serveur (V-23), tout comme les noms de phase, de travail et de série utilisés pour le regroupement et le suffixe de nouvelle tentative des noms de série (V-19), et le comportement des navigateurs avec des fichiers locaux reste à confirmer selon la stratégie du navigateur au travail (V-27). Le fait que Server 2020 renvoie la date de création et la personne assignée d’un bogue dans une projection de champs d’un lot d’éléments de travail n’a pas été observé au travail (V-37); sans eux, la ligne d’un bogue n’affiche ni jour, ni marque ✦, ni personne assignée, sans avertissement. Dans Par erreur, la ligne d’un test indique aussi si les messages d’erreur que son précédent build en échec a répertoriés comprennent une formulation de son erreur principale, d’après les ErrorMessages de son historique; rien n’est indiqué lorsque la comparaison pourrait être erronée, et le fait que Server 2020 répertorie les messages n’a pas été confirmé au travail (V-39). La tendance d’une erreur repose sur ces messages et sur l’appel du code propre au test que donne l’arborescence des appels de la liste des résultats, ce qui n’a pas non plus été confirmé au travail (V-44); un build qui ne dit rien d’une erreur, parce qu’il n’a pas pu être lu, qu’aucun des tests de cette erreur n’y a été exécuté, qu’un de leurs messages n’a pas été répertorié en entier, qu’un de leurs résultats en échec n’a répertorié aucun message ou seulement des espaces blancs, ou que l’un de ces tests a été réexécuté dans sa tâche, ne compte pas. Le fait que Server 2020 renvoie les balises et la date de fermeture d’un élément de travail, et en lise un quels que soient son type et son projet, n’a pas été confirmé au travail (V-45) : sans les balises, une signature dans un titre désigne quand même un problème connu, et sans la date de fermeture, un problème connu fermé n’affiche que son état. Les textes français de Windows et de .NET Framework dont les règles génériques intégrées auraient besoin, et ceux des messages propres au runtime, que le rapport lit comme tout autre texte (V-41, V-46), et les textes de chromedriver (V-42) ne sont pas confirmés au travail, pas plus que les textes de MSTest que les agents produisent dans chaque langue, dont dépend la réunion des formulations anglaises et françaises lorsque reporting.groupLanguages ne nomme pas les groupes de chaque langue (V-40), ni le fait que la version de Playwright des agents écrive les formes que le rapport reconnaît et garde le journal des appels dans son message d’erreur (V-43).
 
 ## RELATED LINKS
 
 [Get-AdoBuildTestFailure](Get-AdoBuildTestFailure.md)
+
+[Get-AdoBuildTestError](Get-AdoBuildTestError.md)
 
 [Get-AdoBuild](Get-AdoBuild.md)

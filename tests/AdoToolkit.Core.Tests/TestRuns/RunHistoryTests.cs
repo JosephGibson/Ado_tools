@@ -40,6 +40,12 @@ public sealed class RunHistoryTests
         // and the builds where the test passed, did not run or could not be read keep none.
         Assert.Equal(["", "", "Expected 19,99.", ""], totals.History.Select(static cell => string.Join("|", cell.ErrorMessages)));
         Assert.Equal(["", "Cart count was 0 after adding an item", "", ""], cart.History.Select(static cell => string.Join("|", cell.ErrorMessages)));
+        // Each start keeps the first frame of the test's own code that its result's listed trace gave
+        // (V-44): the page that the test called, or the test itself.
+        Assert.Equal(["Contoso.Web.Pages.CartPage.Count"], Assert.Single(cart.History[1].ErrorMessageFrames));
+        Assert.Equal(["Contoso.Orders.Tests.OrderTests.Totals"], Assert.Single(totals.History[2].ErrorMessageFrames));
+        Assert.All([.. cart.History.Where(static cell => cell.BuildId != 399), .. totals.History.Where(static cell => cell.BuildId != 400)],
+            static cell => Assert.Empty(cell.ErrorMessageFrames));
         // Each bar equals the tally of the cells it displays.
         AssertBarsMatchCells(set);
         AdoDiagnostic diagnostic = Assert.Single(set.Diagnostics, item => item.Code == DiagnosticCodes.HistoryUnavailable);
@@ -225,10 +231,11 @@ public sealed class RunHistoryTests
         }
     }
 
-    internal static TestRunFixture History() => new TestRunFixture()
+    // The current build's results of run 201 can be replaced, for a test that does not fail now.
+    internal static TestRunFixture History(string currentResults = CurrentResults) => new TestRunFixture()
         .Route("builds-history.json", "/_apis/build/builds")
         .Route("runs-two.json", "/test/runs", "Build%2F401", "%24skip=0&")
-        .RouteBody(CurrentResults, "/Runs/201/results", "%24skip=0&")
+        .RouteBody(currentResults, "/Runs/201/results", "%24skip=0&")
         .RouteBody(TestRunFixture.EmptyPage, "/Runs/202/results")
         .Route("result-detail-201-1.json", "/Runs/201/results/1?")
         .RouteBody(TotalsDetail, "/Runs/201/results/11?")
@@ -242,7 +249,7 @@ public sealed class RunHistoryTests
         .RouteStatus(500, "{\"message\":\"Synthetic failure.\"}", "Build%2F398");
 
     // Both reported identities live in run 201 so history routing stays to one run per build.
-    private const string CurrentResults = "{\"count\":2,\"value\":["
+    internal const string CurrentResults ="{\"count\":2,\"value\":["
         + "{\"id\":1,\"outcome\":\"Failed\",\"automatedTestName\":\"Contoso.Web.Tests.CartTests.AddsItem\","
         + "\"automatedTestStorage\":\"Contoso.Web.Tests.dll\",\"testCaseTitle\":\"Adds an item to the cart\","
         + "\"testCase\":{\"id\":\"1010\"}},"

@@ -8,6 +8,9 @@
     <ProjectReference Include="../AdoToolkit.Core/AdoToolkit.Core.csproj" />
     <PackageReference Include="System.Management.Automation"
                       PrivateAssets="all" ExcludeAssets="runtime" IncludeAssets="compile" />
+    <!-- Raises the version that System.Management.Automation brings; see Directory.Packages.props. -->
+    <PackageReference Include="System.Security.Cryptography.Pkcs"
+                      PrivateAssets="all" ExcludeAssets="runtime" IncludeAssets="compile" />
   </ItemGroup>
   <ItemGroup>
     <None Update="AdoToolkit.psd1;AdoToolkit.Format.ps1xml"

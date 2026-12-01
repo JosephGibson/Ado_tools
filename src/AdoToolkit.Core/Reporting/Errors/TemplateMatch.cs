@@ -12,4 +12,7 @@ internal sealed class TemplateMatch
     internal required IReadOnlyList<string> Identity { get; init; }
     internal required IReadOnlyList<ErrorPart> Parts { get; init; }
     internal bool IsLocated { get; init; }
+    // The call-log entry that a Playwright template read as what the call waited for, folded and
+    // without its marker, such as waiting for locator("#submit"): a rule is tried on it too.
+    internal string? Target { get; init; }
 }

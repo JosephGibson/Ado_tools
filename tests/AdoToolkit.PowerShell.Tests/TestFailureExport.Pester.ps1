@@ -453,7 +453,10 @@ Describe 'Failed-test report export' {
             $rows.Count | Should -Be @($set.Failures | Where-Object { $_.Classification -eq 'Failed' }).Count
             $rows[0].PSObject.Properties.Name | Should -Be @('Build', 'Ordinal', 'Test', 'Title', 'Classification', 'Attempts', 'Latest error',
                 'Owner', 'Priority', 'Test case ID', 'Test case state', 'Open bugs', 'Bug IDs', 'Bug states', 'New', 'Since',
-                'Primary error', 'Error kind', 'Error rule', 'Distinct errors')
+                'Primary error', 'Error kind', 'Error rule', 'Distinct errors', 'Error signature', 'Known issues', 'Error trend')
+            # Each row signs its primary error, with every signature of it, and follows its trend.
+            $rows | ForEach-Object { $_.'Error signature' | Should -Match '^e1-[0-9a-f]{16}(; e1-[0-9a-f]{16})*$' }
+            $rows | ForEach-Object { $_.'Error trend' | Should -BeIn @('New', 'StillFailing', 'Flaky', 'Unknown') }
             $rows[0].Build | Should -Be '401'
             $rows[0].Ordinal | Should -Be '1'
             $rows[0].Classification | Should -Be 'Failed'
